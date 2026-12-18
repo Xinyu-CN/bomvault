@@ -72,12 +72,12 @@ export function solderMaskBadgeColor(color: string): RadixColor {
 }
 
 export function formatMoney(value: number | null | undefined, decimals = 2): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return '-';
+  if (value === null || value === undefined || !Number.isFinite(value)) return '-';
   return `¥${value.toFixed(decimals)}`;
 }
 
 export function formatUnitCost(value: number | null | undefined): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return '-';
+  if (value === null || value === undefined || !Number.isFinite(value)) return '-';
   return `¥${value.toFixed(4)}`;
 }
 
@@ -126,27 +126,6 @@ export function formatComponentSpecSummary(c: Pick<
   if (c.dielectric) parts.push(c.dielectric);
   if (parts.length > 0) return parts.join(' / ');
   return c.specText ?? '-';
-}
-
-export function generatePreviewSku(params: {
-  prefix?: string;
-  category: ComponentCategory;
-  footprint?: string;
-  existingSkus: readonly string[];
-}): string {
-  const rawPrefix = (params.prefix ?? 'TB').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'TB';
-  const fp = (params.footprint ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'NA';
-  const head = `${rawPrefix}-${params.category}-${fp}-`;
-  let maxSeq = 0;
-  for (const sku of params.existingSkus) {
-    if (!sku.toUpperCase().startsWith(head)) continue;
-    const tail = sku.slice(head.length);
-    if (/^\d+$/.test(tail)) {
-      const n = Number.parseInt(tail, 10);
-      if (n > maxSeq) maxSeq = n;
-    }
-  }
-  return `${head}${String(maxSeq + 1).padStart(4, '0')}`;
 }
 
 export function naturalCompare(a: string | null | undefined, b: string | null | undefined): number {

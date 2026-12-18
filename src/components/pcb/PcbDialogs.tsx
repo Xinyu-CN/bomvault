@@ -18,6 +18,7 @@ import {
   TextField,
 } from '@radix-ui/themes';
 import { ExclamationTriangleIcon, PlusIcon, UploadIcon } from '@radix-ui/react-icons';
+import { inputNumber, inputQuantity, localDate } from '@/components/inputs';
 import { apiFetch, readFileForUpload } from '@/components/api';
 import {
   BUILD_STATUS_META,
@@ -67,6 +68,7 @@ export function CreateProjectDialog({ onCreated }: { onCreated: () => void }) {
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
+        if (submitting) return;
         setOpen(next);
         if (!next) {
           setName('');
@@ -143,7 +145,7 @@ export function CreatePcbBatchDialog({
   triggerLabel?: string;
   triggerSize?: '1' | '2';
   triggerVariant?: 'solid' | 'soft';
-  onCreated: () => void;
+  onCreated: (warnings?: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'manual' | 'jlc'>('manual');
@@ -151,7 +153,7 @@ export function CreatePcbBatchDialog({
   const [revision, setRevision] = useState('v1.0');
   const [sourceChannel, setSourceChannel] = useState('JLC');
   const [orderNumber, setOrderNumber] = useState('');
-  const [orderDate, setOrderDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [orderDate, setOrderDate] = useState(localDate);
   const [lengthMm, setLengthMm] = useState('50');
   const [widthMm, setWidthMm] = useState('40');
   const [layers, setLayers] = useState('4');
@@ -170,22 +172,30 @@ export function CreatePcbBatchDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (open) {
-      setProjectId(defaultProjectId || projects[0]?.id || '');
-      setError(null);
-    }
-  }, [open, defaultProjectId, projects]);
+  const project = projects.find((p) => p.id === projectId)
+    ?? projects.find((p) => p.id === defaultProjectId) ?? projects[0];
 
-  const parsedQty = Number.parseInt(totalQty, 10);
-  const parsedCost = Number(totalCost);
+  const parsedQty = inputQuantity(totalQty);
+  const parsedCost = inputNumber(totalCost);
   const previewUnitCost =
-    Number.isInteger(parsedQty) && parsedQty > 0 && !Number.isNaN(parsedCost)
-      ? parsedCost / parsedQty
-      : 0;
+    parsedQty > 0 && parsedCost >= 0 ? parsedCost / parsedQty : null;
+
+  async function handleFileChange(file: File | null) {
+    setJlcFile(null);
+    setError(null);
+    if (!file) return;
+    setSubmitting(true);
+    try {
+      setJlcFile(await readFileForUpload(file));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '读取文件失败');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleSubmit() {
-    const pid = projectId || projects[0]?.id;
+    const pid = project?.id;
     if (!pid) {
       setError('请先创建硬件项目');
       return;
@@ -193,30 +203,38 @@ export function CreatePcbBatchDialog({
     setSubmitting(true);
     setError(null);
     try {
+      let warnings: string[] = [];
       if (mode === 'jlc') {
         if (!jlcFile) {
           setError('请上传嘉立创打板订单 CSV / XLSX 文件');
-          setSubmitting(false);
           return;
         }
-        await apiFetch('/api/pcbs', {
+        const result = await apiFetch<{ batches: PcbBatchDto[]; warnings: string[] }>('/api/pcbs', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             projectId: pid,
-            revision: revision.trim() || 'v1.0',
+            revision: revision.trim() || undefined,
             content: jlcFile.content,
             encoding: jlcFile.encoding,
             fileName: jlcFile.fileName,
             storageLocation: storageLocation.trim() || undefined,
           }),
         });
+        warnings = result.warnings;
       } else {
         if (!revision.trim()) {
           setError('请填写版本号');
-          setSubmitting(false);
           return;
         }
+        const length = inputNumber(lengthMm);
+        const width = inputNumber(widthMm);
+        const layerCount = inputQuantity(layers);
+        const thickness = inputNumber(thicknessMm);
+        if (!(length > 0 && width > 0 && thickness > 0)) throw new Error('板长、板宽和板厚必须为正数');
+        if (!(layerCount > 0 && parsedQty > 0)) throw new Error('层数和打板总数必须为正整数');
+        if (!(parsedCost >= 0)) throw new Error('含运费总价必须为非负数');
+        if (orderDate && Number.isNaN(Date.parse(orderDate))) throw new Error('下单日期无效');
         await apiFetch<PcbBatchDto>('/api/pcbs', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -225,15 +243,15 @@ export function CreatePcbBatchDialog({
             revision: revision.trim(),
             sourceChannel: sourceChannel.trim() || 'JLC',
             orderNumber: orderNumber.trim() || undefined,
-            orderDate,
-            lengthMm: Number(lengthMm),
-            widthMm: Number(widthMm),
-            layers: Number.parseInt(layers, 10),
-            thicknessMm: Number(thicknessMm),
+            orderDate: orderDate || undefined,
+            lengthMm: length,
+            widthMm: width,
+            layers: layerCount,
+            thicknessMm: thickness,
             solderMaskColor,
             surfaceFinish,
-            totalQty: Number.parseInt(totalQty, 10),
-            totalCost: Number(totalCost),
+            totalQty: parsedQty,
+            totalCost: parsedCost,
             storageLocation: storageLocation.trim() || undefined,
             notes: notes.trim() || undefined,
           }),
@@ -241,7 +259,7 @@ export function CreatePcbBatchDialog({
       }
       setOpen(false);
       setJlcFile(null);
-      onCreated();
+      onCreated(warnings);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'PCB 入库失败');
     } finally {
@@ -250,7 +268,16 @@ export function CreatePcbBatchDialog({
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root open={open} onOpenChange={(next) => {
+      if (submitting) return;
+      if (next) {
+        setProjectId(defaultProjectId ?? '');
+        setError(null);
+      } else {
+        setJlcFile(null);
+      }
+      setOpen(next);
+    }}>
       <Dialog.Trigger>
         <Button size={triggerSize} variant={triggerVariant} disabled={projects.length === 0}>
           <PlusIcon />
@@ -274,7 +301,12 @@ export function CreatePcbBatchDialog({
             </Callout.Root>
           ) : null}
 
-          <Tabs.Root value={mode} onValueChange={(v) => setMode(v as 'manual' | 'jlc')}>
+          <Tabs.Root value={mode} onValueChange={(v) => {
+            if (submitting) return;
+            setError(null);
+            setJlcFile(null);
+            setMode(v as 'manual' | 'jlc');
+          }}>
             <Tabs.List>
               <Tabs.Trigger value="manual">手动录入规格</Tabs.Trigger>
               <Tabs.Trigger value="jlc">嘉立创订单文件导入</Tabs.Trigger>
@@ -288,7 +320,8 @@ export function CreatePcbBatchDialog({
                   </Text>
                   <Select.Root
                     size="2"
-                    value={projectId || projects[0]?.id || ''}
+                    value={project?.id ?? ''}
+                    disabled={!project}
                     onValueChange={setProjectId}
                   >
                     <Select.Trigger />
@@ -486,15 +519,9 @@ export function CreatePcbBatchDialog({
                     </Text>
                     <input
                       type="file"
-                      accept=".csv,.xlsx,.xls"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0] ?? null;
-                        if (!f) {
-                          setJlcFile(null);
-                          return;
-                        }
-                        setJlcFile(await readFileForUpload(f));
-                      }}
+                      accept=".csv,.xlsx"
+                      disabled={submitting}
+                      onChange={(e) => void handleFileChange(e.target.files?.[0] ?? null)}
                     />
                   </Flex>
                   <Flex direction="column" gap="1">
@@ -553,7 +580,7 @@ export function ScrapUnassembledDialog({
 
   async function handleConfirm() {
     if (!batch) return;
-    const n = Number.parseInt(qty, 10);
+    const n = inputQuantity(qty);
     if (!Number.isInteger(n) || n <= 0 || n > batch.unassembledQty) {
       setError(`报废片数必须在 1 至 ${batch.unassembledQty} 之间`);
       return;
@@ -566,7 +593,7 @@ export function ScrapUnassembledDialog({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           scrapUnassembledQty: n,
-          notes: notes.trim() || undefined,
+          notes: notes.trim() || null,
         }),
       });
       onClose();
@@ -579,7 +606,7 @@ export function ScrapUnassembledDialog({
   }
 
   return (
-    <Dialog.Root open={Boolean(batch)} onOpenChange={(o) => !o && onClose()}>
+    <Dialog.Root open={Boolean(batch)} onOpenChange={(o) => !o && !saving && onClose()}>
       <Dialog.Content maxWidth="400px">
         <Dialog.Title size="4">标记未焊空板直接报废</Dialog.Title>
         {batch ? (
@@ -616,7 +643,7 @@ export function ScrapUnassembledDialog({
             <TextField.Root size="2" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Flex>
           <Flex justify="end" gap="2" mt="2">
-            <Button variant="soft" color="gray" size="2" onClick={onClose}>
+            <Button variant="soft" color="gray" size="2" onClick={onClose} disabled={saving}>
               取消
             </Button>
             <Button size="2" color="red" onClick={() => void handleConfirm()} disabled={saving}>

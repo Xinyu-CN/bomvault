@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   Badge,
@@ -23,6 +23,7 @@ import {
   TextField,
 } from '@radix-ui/themes';
 import { ExclamationTriangleIcon, ReloadIcon } from '@radix-ui/react-icons';
+import { inputQuantity } from '@/components/inputs';
 import { apiFetch } from '@/components/api';
 import {
   CreateBuildDialog,
@@ -54,7 +55,9 @@ function BuildsContent() {
   const [pcbBatches, setPcbBatches] = useState<PcbBatchDto[]>([]);
   const [boms, setBoms] = useState<BomUploadDto[]>([]);
   const [selectedBuildId, setSelectedBuildId] = useState<string>('');
-  const [buildDetail, setBuildDetail] = useState<BuildRecordDto | null>(null);
+  const [detail, setBuildDetail] = useState<BuildRecordDto | null>(null);
+  const buildDetail = detail?.id === selectedBuildId ? detail : null;
+  const listRequest = useRef(0);
   const [sortMode, setSortMode] = useState<'location' | 'footprint'>('location');
   const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
 
@@ -65,6 +68,7 @@ function BuildsContent() {
 
   const loadList = useCallback(
     async (preferId?: string) => {
+      const request = ++listRequest.current;
       setLoadingList(true);
       setError(null);
       try {
@@ -74,6 +78,7 @@ function BuildsContent() {
           apiFetch<PcbBatchDto[]>('/api/pcbs'),
           apiFetch<BomUploadDto[]>('/api/boms'),
         ]);
+        if (request !== listRequest.current) return;
         setBuilds(buildRows);
         setProjects(projRows);
         setPcbBatches(pcbRows);
@@ -84,51 +89,44 @@ function BuildsContent() {
           return buildRows[0]?.id ?? '';
         });
       } catch (err) {
+        if (request !== listRequest.current) return;
         setError(err instanceof Error ? err.message : '加载焊接任务列表失败');
       } finally {
-        setLoadingList(false);
+        if (request === listRequest.current) setLoadingList(false);
       }
     },
     [queryBuildId],
   );
-
-  const loadDetail = useCallback(async (id: string) => {
-    if (!id) {
-      setBuildDetail(null);
-      return;
-    }
-    setLoadingDetail(true);
-    setError(null);
-    try {
-      const detail = await apiFetch<BuildRecordDto>(`/api/builds/${id}`);
-      setBuildDetail(detail);
-      const drafts: Record<string, string> = {};
-      for (const item of detail.items ?? []) {
-        drafts[item.id] = String(item.actualQty);
-      }
-      setQtyDrafts(drafts);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '加载焊接配料明细失败');
-    } finally {
-      setLoadingDetail(false);
-    }
-  }, []);
 
   useEffect(() => {
     void loadList();
   }, [loadList]);
 
   useEffect(() => {
-    if (selectedBuildId) {
-      void loadDetail(selectedBuildId);
-    }
-  }, [selectedBuildId, loadDetail]);
+    setBuildDetail(null);
+    setQtyDrafts({});
+    setLoadingDetail(!!selectedBuildId);
+    if (!selectedBuildId) return;
+    let active = true;
+    setError(null);
+    apiFetch<BuildRecordDto>(`/api/builds/${selectedBuildId}`)
+      .then((result) => {
+        if (active) setBuildDetail(result);
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : '加载焊接配料明细失败');
+      })
+      .finally(() => {
+        if (active) setLoadingDetail(false);
+      });
+    return () => { active = false; };
+  }, [selectedBuildId, builds]);
 
   async function patchItem(
     itemId: string,
     patch: { actualQty?: number; isPicked?: boolean; isSoldered?: boolean },
   ) {
-    if (!buildDetail || buildDetail.status !== 'IN_PROGRESS') return;
+    if (!buildDetail || buildDetail.status !== 'IN_PROGRESS' || savingItemId) return;
     setSavingItemId(itemId);
     setError(null);
     try {
@@ -137,16 +135,29 @@ function BuildsContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items: [{ itemId, ...patch }] }),
       });
-      setBuildDetail(updated);
-      const drafts: Record<string, string> = {};
-      for (const item of updated.items ?? []) {
-        drafts[item.id] = String(item.actualQty);
+      setBuildDetail((current) => current?.id === updated.id ? updated : current);
+      if (patch.actualQty !== undefined) {
+        setQtyDrafts((current) => {
+          const next = { ...current };
+          delete next[itemId];
+          return next;
+        });
       }
-      setQtyDrafts(drafts);
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存配料修改失败');
     } finally {
       setSavingItemId(null);
+    }
+  }
+
+  function saveQuantity(item: BuildConsumptionItemDto, draft: string) {
+    const actualQty = inputQuantity(draft);
+    if (Number.isNaN(actualQty) || actualQty < item.salvagedQty) {
+      setError(`${item.sku} 实际消耗必须为不小于 ${item.salvagedQty} 的整数`);
+    } else if (actualQty !== item.actualQty) {
+      void patchItem(item.id, { actualQty });
+    } else {
+      setError(null);
     }
   }
 
@@ -185,6 +196,15 @@ function BuildsContent() {
   const solderedCount = allItems.filter((i) => i.isSoldered).length;
   const progressPct = totalCount > 0 ? Math.round((solderedCount / totalCount) * 100) : 0;
   const isEditable = buildDetail?.status === 'IN_PROGRESS';
+  const busy = !!savingItemId || loadingDetail || loadingList;
+  const hasDrafts = allItems.some((i) =>
+    qtyDrafts[i.id] !== undefined && inputQuantity(qtyDrafts[i.id]) !== i.actualQty,
+  );
+  const pcb = pcbBatches.find((batch) => batch.id === buildDetail?.pcbBatchId);
+  const shortage = allItems.find((item) => item.actualQty > item.currentStockQty);
+  const settlementError = !buildDetail || !isEditable ? null
+    : !pcb || pcb.unassembledQty < buildDetail.boardQty ? '未焊 PCB 数量不足，无法结算'
+    : shortage ? `${shortage.sku} 库存不足，无法结算` : null;
 
   return (
     <Flex direction="column" style={{ flex: 1, minWidth: 0 }}>
@@ -202,7 +222,7 @@ function BuildsContent() {
               variant="soft"
               color="gray"
               onClick={() => void loadList(selectedBuildId)}
-              disabled={loadingList || loadingDetail}
+              disabled={busy}
             >
               <ReloadIcon />
               刷新
@@ -238,7 +258,7 @@ function BuildsContent() {
               size="2"
               value={selectedBuildId}
               onValueChange={setSelectedBuildId}
-              disabled={builds.length === 0}
+              disabled={!builds.length || !!savingItemId || loadingList}
             >
               <Select.Trigger placeholder="暂无焊接任务" style={{ minWidth: 320 }} />
               <Select.Content>
@@ -262,7 +282,7 @@ function BuildsContent() {
           </SegmentedControl.Root>
         </Flex>
 
-        {loadingList && !buildDetail ? (
+        {(loadingList || loadingDetail) && !buildDetail ? (
           <Flex align="center" gap="2" py="5">
             <Spinner />
             <Text size="2" color="gray">
@@ -271,7 +291,7 @@ function BuildsContent() {
           </Flex>
         ) : null}
 
-        {!loadingList && builds.length === 0 ? (
+        {!loadingList && !error && builds.length === 0 ? (
           <Card size="2">
             <Text size="2" color="gray">
               当前没有焊接任务记录。点击右上角“新建焊接任务”或从“BOM 选型台”发起。
@@ -304,6 +324,7 @@ function BuildsContent() {
                     <Flex align="center" gap="2" wrap="wrap">
                       <SettleSuccessDialog
                         build={buildDetail}
+                        disabled={busy || hasDrafts || !!settlementError}
                         onSettled={(updated) => {
                           setBuildDetail(updated);
                           void loadList(updated.id);
@@ -311,6 +332,7 @@ function BuildsContent() {
                       />
                       <SettleScrapDialog
                         build={buildDetail}
+                        disabled={busy || hasDrafts || !!settlementError}
                         onSettled={(updated) => {
                           setBuildDetail(updated);
                           void loadList(updated.id);
@@ -320,6 +342,11 @@ function BuildsContent() {
                   ) : null}
                 </Flex>
 
+                {settlementError ? (
+                  <Callout.Root color="amber" size="1">
+                    <Callout.Text>{settlementError}</Callout.Text>
+                  </Callout.Root>
+                ) : null}
                 <Flex direction="column" gap="1">
                   <Flex justify="between" align="center" className="tabular-nums">
                     <Text size="1" color="gray">
@@ -421,7 +448,7 @@ function BuildsContent() {
                               <Table.Cell>
                                 <Checkbox
                                   checked={item.isPicked}
-                                  disabled={!isEditable || savingItemId === item.id}
+                                  disabled={!isEditable || busy}
                                   onCheckedChange={(checked) =>
                                     void patchItem(item.id, { isPicked: Boolean(checked) })
                                   }
@@ -430,7 +457,7 @@ function BuildsContent() {
                               <Table.Cell>
                                 <Checkbox
                                   checked={item.isSoldered}
-                                  disabled={!isEditable || savingItemId === item.id}
+                                  disabled={!isEditable || busy}
                                   onCheckedChange={(checked) =>
                                     void patchItem(item.id, { isSoldered: Boolean(checked) })
                                   }
@@ -466,26 +493,14 @@ function BuildsContent() {
                                     min="0"
                                     style={{ width: 72, marginLeft: 'auto' }}
                                     value={draft}
-                                    disabled={savingItemId === item.id}
-                                    onChange={(e) =>
-                                      setQtyDrafts((prev) => ({
-                                        ...prev,
-                                        [item.id]: e.target.value,
-                                      }))
-                                    }
-                                    onBlur={() => {
-                                      const parsed = Number.parseInt(draft, 10);
-                                      if (!Number.isNaN(parsed) && parsed >= 0 && parsed !== item.actualQty) {
-                                        void patchItem(item.id, { actualQty: parsed });
-                                      }
+                                    disabled={busy}
+                                    onChange={(e) => {
+                                      const value = e.target.value;
+                                      setQtyDrafts((prev) => ({ ...prev, [item.id]: value }));
                                     }}
+                                    onBlur={() => saveQuantity(item, draft)}
                                     onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
-                                        const parsed = Number.parseInt(draft, 10);
-                                        if (!Number.isNaN(parsed) && parsed >= 0 && parsed !== item.actualQty) {
-                                          void patchItem(item.id, { actualQty: parsed });
-                                        }
-                                      }
+                                      if (e.key === 'Enter') e.currentTarget.blur();
                                     }}
                                   />
                                 ) : (

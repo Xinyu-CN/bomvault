@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Badge,
   Box,
@@ -37,10 +37,13 @@ export default function PcbPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [scrapBatch, setScrapBatch] = useState<PcbBatchDto | null>(null);
   const [buildsBatch, setBuildsBatch] = useState<PcbBatchDto | null>(null);
 
+  const requestId = useRef(0);
   const loadAll = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
@@ -49,19 +52,26 @@ export default function PcbPage() {
         apiFetch<PcbBatchDto[]>('/api/pcbs'),
         apiFetch<BuildRecordDto[]>('/api/builds'),
       ]);
+      if (id !== requestId.current) return;
       setProjects(projRows);
       setBatches(pcbRows);
       setBuilds(buildRows);
     } catch (err) {
+      if (id !== requestId.current) return;
       setError(err instanceof Error ? err.message : '加载项目与 PCB 数据失败');
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  function handleCreated(messages: string[] = []) {
+    setWarnings(messages);
+    void loadAll();
+  }
 
   return (
     <Flex direction="column" style={{ flex: 1, minWidth: 0 }}>
@@ -74,8 +84,8 @@ export default function PcbPage() {
               <ReloadIcon />
               刷新
             </Button>
-            <CreateProjectDialog onCreated={() => void loadAll()} />
-            <CreatePcbBatchDialog projects={projects} onCreated={() => void loadAll()} />
+            <CreateProjectDialog onCreated={handleCreated} />
+            <CreatePcbBatchDialog projects={projects} onCreated={handleCreated} />
           </>
         }
       />
@@ -90,6 +100,12 @@ export default function PcbPage() {
           </Callout.Root>
         ) : null}
 
+        {warnings.length > 0 ? (
+          <Callout.Root color="amber" size="1">
+            <Callout.Text>{warnings.join('；')}</Callout.Text>
+          </Callout.Root>
+        ) : null}
+
         {loading && projects.length === 0 ? (
           <Flex align="center" gap="2" py="5">
             <Spinner />
@@ -99,7 +115,7 @@ export default function PcbPage() {
           </Flex>
         ) : null}
 
-        {!loading && projects.length === 0 ? (
+        {!loading && !error && projects.length === 0 ? (
           <Card size="2">
             <Text size="2" color="gray">
               暂无硬件项目。请点击右上角“新建项目”开始管理 PCB 批次。
@@ -139,7 +155,7 @@ export default function PcbPage() {
                   triggerLabel="入库新版本 PCB"
                   triggerSize="1"
                   triggerVariant="soft"
-                  onCreated={() => void loadAll()}
+                  onCreated={handleCreated}
                 />
               </Flex>
 

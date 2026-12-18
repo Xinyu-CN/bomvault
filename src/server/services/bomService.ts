@@ -64,7 +64,14 @@ export function previewBomFile(input: {
   formatHint?: BomSourceFormat;
 }) {
   try {
-    return parseBomFile(decodeContent(input.content, input.encoding), input.fileName, input.formatHint);
+    const parsed = parseBomFile(decodeContent(input.content, input.encoding), input.fileName, input.formatHint);
+    if (!parsed.lines.length) throw new Error(parsed.warnings[0] ?? 'BOM has no lines');
+    for (const line of parsed.lines) {
+      if (!Number.isInteger(line.qtyPerBoard) || line.qtyPerBoard <= 0 || line.qtyPerBoard > 2147483647) {
+        throw new Error(`Invalid BOM quantity on line ${line.lineNumber}`);
+      }
+    }
+    return parsed;
   } catch (error) {
     throw badRequest(error instanceof Error ? error.message : 'BOM file could not be parsed');
   }
@@ -88,12 +95,7 @@ export async function uploadBom(input: UploadBomRequest): Promise<UploadBomResul
   }> = [];
 
   if (input.content !== undefined) {
-    let parsed;
-    try {
-      parsed = parseBomFile(decodeContent(input.content, input.encoding), input.fileName, input.formatHint);
-    } catch (error) {
-      throw badRequest(error instanceof Error ? error.message : 'BOM file could not be parsed');
-    }
+    const parsed = previewBomFile({ ...input, content: input.content });
     format = parsed.format;
     warnings.push(...parsed.warnings);
     for (const l of parsed.lines) {
@@ -187,7 +189,11 @@ function candidateDto(
   return out;
 }
 
-export async function matchBom(bomId: string, boardQty = 1): Promise<MatchBomResult> {
+export async function matchBom(
+  bomId: string,
+  boardQty = 1,
+  { preview = false }: { preview?: boolean } = {},
+): Promise<MatchBomResult> {
   const db = getDb();
   return db.$transaction(async (tx) => {
     const { items, components, results } = await computeMatches(tx, bomId, boardQty);
@@ -199,15 +205,17 @@ export async function matchBom(bomId: string, boardQty = 1): Promise<MatchBomRes
     for (const item of items) {
       const result = resultByLine.get(item.id);
       if (!result) continue;
-      await tx.bomLineItem.update({
-        where: { id: item.id },
-        data: {
-          matchStatus: result.matchStatus,
-          matchNote: result.note,
-          isSubstitute: result.recommendedIsSubstitute,
-          selectedComponentId: item.selectedComponentId ?? result.recommendedComponentId,
-        },
-      });
+      if (!preview) {
+        await tx.bomLineItem.update({
+          where: { id: item.id },
+          data: {
+            matchStatus: result.matchStatus,
+            matchNote: result.note,
+            isSubstitute: result.recommendedIsSubstitute,
+            selectedComponentId: item.selectedComponentId ?? result.recommendedComponentId,
+          },
+        });
+      }
       summary[result.matchStatus] += 1;
       lines.push({
         lineId: item.id,

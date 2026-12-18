@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Badge,
   Box,
@@ -51,7 +51,7 @@ interface ProjectCostRow {
   successBoards: number;
   scrappedBoards: number;
   scrapRatePct: number | null;
-  theoreticalUnitCost: number | null;
+  averageSettledCost: number | null;
   effectiveUnitCost: number | null;
 }
 
@@ -71,8 +71,8 @@ const TOOLTIP_STYLE = {
 };
 
 export default function AnalyticsPage() {
-  const currentYear = new Date().getUTCFullYear();
-  const years = [currentYear + 1, currentYear, currentYear - 1, currentYear - 2];
+  const currentYear = Math.min(2100, Math.max(2000, new Date().getUTCFullYear()));
+  const years = Array.from({ length: 101 }, (_, i) => 2100 - i);
 
   const [year, setYear] = useState<number>(currentYear);
   const [analytics, setAnalytics] = useState<AnnualAnalyticsDto | null>(null);
@@ -82,7 +82,9 @@ export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const requestId = useRef(0);
   const load = useCallback(async (targetYear: number) => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
@@ -92,14 +94,16 @@ export default function AnalyticsPage() {
         apiFetch<PcbBatchDto[]>('/api/pcbs'),
         apiFetch<BuildRecordDto[]>('/api/builds'),
       ]);
+      if (requestId.current !== id) return;
       setAnalytics(annualRes);
       setProjects(projRows);
       setPcbs(pcbRows);
       setBuilds(buildRows);
     } catch (err) {
+      if (requestId.current !== id) return;
       setError(err instanceof Error ? err.message : '加载年度统计失败');
     } finally {
-      setLoading(false);
+      if (requestId.current === id) setLoading(false);
     }
   }, []);
 
@@ -110,8 +114,8 @@ export default function AnalyticsPage() {
   const monthlyChartData = useMemo(() => {
     return (analytics?.monthlySpend ?? []).map((m) => ({
       name: `${m.month}月`,
-      元器件: Number(m.componentSpend.toFixed(2)),
-      PCB打板: Number(m.pcbSpend.toFixed(2)),
+      元器件: m.componentSpend,
+      PCB打板: m.pcbSpend,
     }));
   }, [analytics]);
 
@@ -123,15 +127,15 @@ export default function AnalyticsPage() {
       items.push({
         key: c.key,
         label,
-        amount: Number(c.amount.toFixed(2)),
+        amount: c.amount,
         color: CHANNEL_CHART_COLORS[c.key] ?? 'var(--slate-9)',
       });
     }
     if (analytics.pcbSpend > 0) {
       items.push({
         key: 'JLC_PCB',
-        label: 'JLC 打板',
-        amount: Number(analytics.pcbSpend.toFixed(2)),
+        label: 'PCB 打板',
+        amount: analytics.pcbSpend,
         color: CHANNEL_CHART_COLORS.JLC_PCB,
       });
     }
@@ -170,13 +174,11 @@ export default function AnalyticsPage() {
         const scrapRatePct = totalAttempted > 0 ? (scrappedBoards / totalAttempted) * 100 : null;
 
         const successBuilds = projBuilds.filter((b) => b.status === 'COMPLETED_SUCCESS');
-        let theoreticalUnitCost: number | null = null;
+        let averageSettledCost: number | null = null;
         if (successBuilds.length > 0) {
           const sumCost = successBuilds.reduce((s, b) => s + (b.settledTotalCost ?? 0), 0);
           const sumQty = successBuilds.reduce((s, b) => s + b.boardQty, 0);
-          theoreticalUnitCost = sumQty > 0 ? sumCost / sumQty : null;
-        } else if (projPcbs.length > 0) {
-          theoreticalUnitCost = projPcbs[0].unitCost;
+          averageSettledCost = sumQty > 0 ? sumCost / sumQty : null;
         }
 
         const effectiveUnitCost = successBoards > 0 ? totalInvested / successBoards : null;
@@ -192,7 +194,7 @@ export default function AnalyticsPage() {
           successBoards,
           scrappedBoards,
           scrapRatePct,
-          theoreticalUnitCost,
+          averageSettledCost,
           effectiveUnitCost,
         };
       })
@@ -222,7 +224,7 @@ export default function AnalyticsPage() {
             <Select.Root
               size="2"
               value={String(year)}
-              onValueChange={(v) => setYear(Number.parseInt(v, 10))}
+              onValueChange={(v) => setYear(Number(v))}
             >
               <Select.Trigger />
               <Select.Content>
@@ -251,7 +253,7 @@ export default function AnalyticsPage() {
           </Callout.Root>
         ) : null}
 
-        {loading && !analytics ? (
+        {loading && analytics?.year !== year ? (
           <Flex align="center" gap="2" py="5">
             <Spinner />
             <Text size="2" color="gray">
@@ -260,7 +262,7 @@ export default function AnalyticsPage() {
           </Flex>
         ) : null}
 
-        {analytics ? (
+        {analytics?.year === year ? (
           <>
             <Grid columns={{ initial: '2', md: '4' }} gap="3">
               <Card size="2">
@@ -425,7 +427,7 @@ export default function AnalyticsPage() {
 
             <Card size="2">
               <Flex align="center" justify="between" mb="3" wrap="wrap" gap="2">
-                <Heading size="3">项目研发试错成本明细（跨版本汇总）</Heading>
+                <Heading size="3">项目研发试错成本明细（全部年份与版本）</Heading>
                 <Text size="1" color="gray">
                   实际单板成本 = 项目全部版本 PCB 与已结算 BOM 累计投入 / 最终成品数
                 </Text>
@@ -442,7 +444,7 @@ export default function AnalyticsPage() {
                       <Table.ColumnHeaderCell align="right">成品数</Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell align="right">报废板数</Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell align="right">报废率</Table.ColumnHeaderCell>
-                      <Table.ColumnHeaderCell align="right">理论单板成本</Table.ColumnHeaderCell>
+                      <Table.ColumnHeaderCell align="right">成品平均结算成本</Table.ColumnHeaderCell>
                       <Table.ColumnHeaderCell align="right">含试错实际单板成本</Table.ColumnHeaderCell>
                     </Table.Row>
                   </Table.Header>
@@ -492,8 +494,8 @@ export default function AnalyticsPage() {
                             )}
                           </Table.Cell>
                           <Table.Cell align="right" className="tabular-nums">
-                            {row.theoreticalUnitCost !== null
-                              ? formatMoney(row.theoreticalUnitCost)
+                            {row.averageSettledCost !== null
+                              ? formatMoney(row.averageSettledCost)
                               : '-'}
                           </Table.Cell>
                           <Table.Cell align="right" className="tabular-nums">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Badge,
@@ -20,7 +20,8 @@ import {
   TextField,
 } from '@radix-ui/themes';
 import { ExclamationTriangleIcon, ReloadIcon } from '@radix-ui/react-icons';
-import { apiFetch } from '@/components/api';
+import { inputQuantity } from '@/components/inputs';
+import { apiFetch, fetchAllPages } from '@/components/api';
 import {
   PickListDialog,
   ShortageExportDialog,
@@ -41,7 +42,6 @@ import type {
   BomUploadDto,
   ComponentDto,
   MatchBomResult,
-  Paginated,
   PcbBatchDto,
   ProjectDto,
 } from '@/types/domain';
@@ -57,7 +57,7 @@ export default function BomPage() {
   const [selectedBomId, setSelectedBomId] = useState<string>('');
   const [boardQtyInput, setBoardQtyInput] = useState<string>('1');
 
-  const [bomDetail, setBomDetail] = useState<BomUploadDto | null>(null);
+  const [detail, setBomDetail] = useState<BomUploadDto | null>(null);
   const [matchResult, setMatchResult] = useState<MatchBomResult | null>(null);
   const [pickList, setPickList] = useState<PickListResult | null>(null);
 
@@ -66,7 +66,10 @@ export default function BomPage() {
   const [savingLineId, setSavingLineId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const boardQty = Math.max(1, Number.parseInt(boardQtyInput, 10) || 1);
+  const boardQty = inputQuantity(boardQtyInput);
+  const bomDetail = detail?.id === selectedBomId && matchResult?.boardQty === boardQty ? detail : null;
+  const listRequest = useRef(0);
+  const [refresh, setRefresh] = useState(0);
 
   const inventoryById = useMemo(
     () => new Map(inventory.map((c) => [c.id, c])),
@@ -74,6 +77,7 @@ export default function BomPage() {
   );
 
   const loadBase = useCallback(async (preferBomId?: string) => {
+    const request = ++listRequest.current;
     setLoadingList(true);
     setError(null);
     try {
@@ -81,51 +85,22 @@ export default function BomPage() {
         apiFetch<BomUploadDto[]>('/api/boms'),
         apiFetch<ProjectDto[]>('/api/projects'),
         apiFetch<PcbBatchDto[]>('/api/pcbs'),
-        apiFetch<Paginated<ComponentDto>>('/api/components?pageSize=1000'),
+        fetchAllPages<ComponentDto>('/api/components'),
       ]);
+      if (request !== listRequest.current) return;
       setBoms(bomList);
       setProjects(projList);
       setPcbBatches(pcbList);
-      setInventory(compRes.items);
+      setInventory(compRes);
       setSelectedBomId((prev) => {
         if (preferBomId && bomList.some((b) => b.id === preferBomId)) return preferBomId;
         if (prev && bomList.some((b) => b.id === prev)) return prev;
         return bomList[0]?.id ?? '';
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '加载 BOM 列表失败');
+      if (request === listRequest.current) setError(err instanceof Error ? err.message : '加载 BOM 列表失败');
     } finally {
-      setLoadingList(false);
-    }
-  }, []);
-
-  const loadBomWorkspace = useCallback(async (bomId: string, qty: number) => {
-    if (!bomId) {
-      setBomDetail(null);
-      setMatchResult(null);
-      setPickList(null);
-      return;
-    }
-    setLoadingDetail(true);
-    setError(null);
-    try {
-      // Run match first so persisted statuses/recommendations reflect current inventory.
-      const matched = await apiFetch<MatchBomResult>(`/api/boms/${bomId}/match`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ boardQty: qty }),
-      });
-      const [detail, pick] = await Promise.all([
-        apiFetch<BomUploadDto>(`/api/boms/${bomId}`),
-        apiFetch<PickListResult>(`/api/boms/${bomId}/export?type=pick-list&boardQty=${qty}`),
-      ]);
-      setMatchResult(matched);
-      setBomDetail(detail);
-      setPickList(pick);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '匹配 BOM 失败');
-    } finally {
-      setLoadingDetail(false);
+      if (request === listRequest.current) setLoadingList(false);
     }
   }, []);
 
@@ -134,13 +109,42 @@ export default function BomPage() {
   }, [loadBase]);
 
   useEffect(() => {
-    if (selectedBomId) {
-      void loadBomWorkspace(selectedBomId, boardQty);
+    setBomDetail(null);
+    setMatchResult(null);
+    setPickList(null);
+    if (!selectedBomId || !(boardQty > 0)) {
+      setLoadingDetail(false);
+      return;
     }
-  }, [selectedBomId, boardQty, loadBomWorkspace]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const path = `/api/boms/${selectedBomId}`;
+    setLoadingDetail(true);
+    setError(null);
+    Promise.all([
+      apiFetch<MatchBomResult>(`${path}/match?preview=true`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ boardQty }),
+        signal,
+      }),
+      apiFetch<BomUploadDto>(path, { signal }),
+      apiFetch<PickListResult>(`${path}/export?type=pick-list&boardQty=${boardQty}`, { signal }),
+    ]).then(([matched, bom, pick]) => {
+      if (signal.aborted) return;
+      setMatchResult(matched);
+      setBomDetail(bom);
+      setPickList(pick);
+    }).catch((err) => {
+      if (!signal.aborted) setError(err instanceof Error ? err.message : '匹配 BOM 失败');
+    }).finally(() => {
+      if (!signal.aborted) setLoadingDetail(false);
+    });
+    return () => controller.abort();
+  }, [selectedBomId, boardQty, boms, refresh]);
 
   async function handleSelectionChange(lineId: string, value: string) {
-    if (!selectedBomId) return;
+    if (!bomDetail || savingLineId) return;
     const componentId = value === CLEAR_VALUE ? null : value;
     setSavingLineId(lineId);
     setError(null);
@@ -150,7 +154,7 @@ export default function BomPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ selections: [{ lineId, componentId }] }),
       });
-      await loadBomWorkspace(selectedBomId, boardQty);
+      setRefresh((value) => value + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存选型失败');
     } finally {
@@ -159,18 +163,24 @@ export default function BomPage() {
   }
 
   const matchByLineId = useMemo(() => {
-    const map = new Map<string, BomLineMatchDto>();
-    for (const line of matchResult?.lines ?? []) {
-      map.set(line.lineId, line);
+    const map = new Map<string, BomLineMatchDto & { sharedShortage?: boolean }>();
+    for (const line of matchResult?.lines ?? []) map.set(line.lineId, line);
+    // The matcher checks individual lines. The pick list aggregates demand for a shared SKU.
+    for (const item of pickList?.items ?? []) {
+      if (item.lineIds.length < 2 || !item.shortageQty) continue;
+      for (const id of item.lineIds) {
+        const line = map.get(id);
+        if (line) map.set(id, { ...line, matchStatus: 'SHORTAGE', shortageQty: item.shortageQty, sharedShortage: true });
+      }
     }
     return map;
-  }, [matchResult]);
+  }, [matchResult, pickList]);
 
-  const totalLines = bomDetail?.items?.length ?? 0;
-  const satisfiedCount = (matchResult?.summary.EXACT ?? 0) + (matchResult?.summary.SIMILAR ?? 0);
-  const substituteCount =
-    bomDetail?.items?.filter((i) => i.isSubstitute && i.selectedComponentId).length ?? 0;
-  const shortageCount = (matchResult?.summary.SHORTAGE ?? 0) + (matchResult?.summary.UNMATCHED ?? 0);
+  const lines = Array.from(matchByLineId.values());
+  const totalLines = lines.length;
+  const substituteCount = lines.filter((line) => line.recommendedIsSubstitute).length;
+  const shortageCount = lines.filter((line) => line.shortageQty > 0).length;
+  const satisfiedCount = totalLines - shortageCount;
 
   return (
     <Flex direction="column" style={{ flex: 1, minWidth: 0 }}>
@@ -208,7 +218,7 @@ export default function BomPage() {
               size="2"
               value={selectedBomId}
               onValueChange={setSelectedBomId}
-              disabled={boms.length === 0}
+              disabled={!boms.length || loadingList || !!savingLineId}
             >
               <Select.Trigger placeholder="暂无 BOM" style={{ minWidth: 260 }} />
               <Select.Content>
@@ -230,23 +240,25 @@ export default function BomPage() {
               type="number"
               min="1"
               style={{ width: 72 }}
+              disabled={!!savingLineId}
               value={boardQtyInput}
               onChange={(e) => setBoardQtyInput(e.target.value)}
             />
           </Flex>
 
-          {bomDetail ? (
+          {!(boardQty > 0) ? <Text color="red" size="2">核算板数必须为正整数</Text> : null}
+          <Button
+            size="2"
+            variant="soft"
+            color="gray"
+            onClick={() => void loadBase(selectedBomId)}
+            disabled={loadingList || loadingDetail || !!savingLineId}
+          >
+            <ReloadIcon />
+            重新匹配库存
+          </Button>
+          {bomDetail && !savingLineId && !loadingList ? (
             <Flex align="center" gap="2" wrap="wrap" style={{ marginLeft: 'auto' }}>
-              <Button
-                size="2"
-                variant="soft"
-                color="gray"
-                onClick={() => void loadBomWorkspace(bomDetail.id, boardQty)}
-                disabled={loadingDetail}
-              >
-                <ReloadIcon />
-                重新匹配库存
-              </Button>
               <ShortageExportDialog
                 bomId={bomDetail.id}
                 bomName={bomDetail.name}
@@ -263,7 +275,7 @@ export default function BomPage() {
           ) : null}
         </Flex>
 
-        {loadingList && !bomDetail ? (
+        {(loadingList || loadingDetail) && !bomDetail ? (
           <Flex align="center" gap="2" py="5">
             <Spinner />
             <Text size="2" color="gray">
@@ -272,7 +284,7 @@ export default function BomPage() {
           </Flex>
         ) : null}
 
-        {!loadingList && boms.length === 0 ? (
+        {!loadingList && !error && boms.length === 0 ? (
           <Card size="2">
             <Text size="2" color="gray">
               尚未上传任何 BOM。点击右上角“上传新 BOM”导入立创 EDA 或 KiCad 导出的物料清单。
@@ -358,15 +370,15 @@ export default function BomPage() {
                     const m = matchByLineId.get(line.id);
                     const status = m?.matchStatus ?? line.matchStatus;
                     const statusMeta = MATCH_STATUS_META[status];
-                    const selectedComp = line.selectedComponentId
-                      ? inventoryById.get(line.selectedComponentId) ?? null
-                      : null;
+                    const selectedId = line.selectedComponentId ?? m?.recommendedComponentId;
+                    const selectedComp = selectedId ? inventoryById.get(selectedId) : undefined;
 
                     const candidateIds = new Set((m?.candidates ?? []).map((c) => c.componentId));
                     const fallbackSameCategory = inventory.filter(
-                      (c) => !candidateIds.has(c.id) && c.category === line.category,
+                      (c) => !candidateIds.has(c.id) && (c.category === line.category || c.id === selectedId),
                     );
-                    const selectValue = line.selectedComponentId ?? CLEAR_VALUE;
+                    const selectValue = line.selectedComponentId && (selectedComp || candidateIds.has(line.selectedComponentId))
+                      ? line.selectedComponentId : CLEAR_VALUE;
                     const requiredQty = line.qtyPerBoard * boardQty;
 
                     return (
@@ -407,7 +419,7 @@ export default function BomPage() {
                             </Badge>
                             {m && m.shortageQty > 0 ? (
                               <Text size="1" color="red" className="tabular-nums">
-                                缺 {m.shortageQty}
+                                {m.sharedShortage ? '同料合计缺' : '缺'} {m.shortageQty}
                               </Text>
                             ) : null}
                           </Flex>
@@ -417,7 +429,7 @@ export default function BomPage() {
                             <Select.Root
                               size="1"
                               value={selectValue}
-                              disabled={savingLineId === line.id || loadingDetail}
+                              disabled={!!savingLineId || loadingDetail || loadingList}
                               onValueChange={(v) => void handleSelectionChange(line.id, v)}
                             >
                               <Select.Trigger
@@ -462,14 +474,18 @@ export default function BomPage() {
                                 ) : null}
 
                                 <Select.Separator />
-                                <Select.Item value={CLEAR_VALUE}>不选定（计入缺料）</Select.Item>
+                                <Select.Item value={CLEAR_VALUE}>
+                                  {line.selectedComponentId ? '恢复自动匹配' : selectedComp
+                                    ? `自动匹配 · ${selectedComp.sku} · ${selectedComp.name} · 余量 ${selectedComp.stockQty}`
+                                    : '未匹配'}
+                                </Select.Item>
                               </Select.Content>
                             </Select.Root>
 
                             <Flex align="center" gap="2" wrap="wrap">
-                              {line.isSubstitute && selectedComp ? (
+                              {m?.recommendedIsSubstitute && selectedComp ? (
                                 <Badge size="1" color="blue" variant="outline">
-                                  已选异品牌替代料：{selectedComp.brand ?? '通用'} {selectedComp.sku}
+                                  已选替代料：{selectedComp.brand ?? '通用'} {selectedComp.sku}
                                 </Badge>
                               ) : null}
                               {(m?.candidates.length ?? 0) > 1 ? (

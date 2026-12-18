@@ -134,8 +134,7 @@ export async function getComponentTransactions(id: string) {
   if (!exists) throw notFound('Component not found');
   const rows = await db.inventoryTransaction.findMany({
     where: { componentId: id },
-    orderBy: { createdAt: 'desc' },
-    take: 100,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   });
   return rows.map(toTransactionDto);
 }

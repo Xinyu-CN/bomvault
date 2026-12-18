@@ -1,5 +1,5 @@
 import { created, handle, ok, parseQuery, readJson } from '@/server/http';
-import { createOrderSchema, orderListQuerySchema } from '@/server/schemas';
+import { createOrderQuerySchema, createOrderSchema, orderListQuerySchema } from '@/server/schemas';
 import { createOrder, listOrders } from '@/server/services/orderService';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return handle(async () => {
+    const { skuPrefix } = parseQuery(request, createOrderQuerySchema);
     const body = createOrderSchema.parse(await readJson(request));
-    return created(await createOrder(body));
+    return created(await createOrder(body, skuPrefix));
   });
 }

@@ -18,6 +18,7 @@ import {
   TextField,
 } from '@radix-ui/themes';
 import { CheckIcon, Cross2Icon, ExclamationTriangleIcon, PlusIcon } from '@radix-ui/react-icons';
+import { inputQuantity } from '@/components/inputs';
 import { apiFetch } from '@/components/api';
 import { formatMoney, formatUnitCost } from '@/components/format';
 import type {
@@ -47,30 +48,23 @@ export function CreateBuildDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const effectiveProjectId = projectId || projects[0]?.id || '';
+  const effectiveProjectId = projects.find((p) => p.id === projectId)?.id ?? projects[0]?.id ?? '';
   const projectPcbs = pcbBatches.filter(
     (p) => p.projectId === effectiveProjectId && p.unassembledQty > 0,
   );
   const projectBoms = boms.filter((b) => b.projectId === effectiveProjectId);
 
-  useEffect(() => {
-    if (!open) return;
-    setPcbBatchId((prev) =>
-      projectPcbs.some((p) => p.id === prev) ? prev : (projectPcbs[0]?.id ?? ''),
-    );
-    setBomUploadId((prev) =>
-      projectBoms.some((b) => b.id === prev) ? prev : (projectBoms[0]?.id ?? ''),
-    );
-  }, [open, effectiveProjectId, projectPcbs, projectBoms]);
+  const pcb = projectPcbs.find((p) => p.id === pcbBatchId) ?? projectPcbs[0];
+  const bom = projectBoms.find((b) => b.id === bomUploadId) ?? projectBoms[0];
 
   async function handleSubmit() {
-    if (!effectiveProjectId || !pcbBatchId || !bomUploadId) {
+    if (!effectiveProjectId || !pcb || !bom) {
       setError('请选择项目、可用未焊 PCB 批次及 BOM');
       return;
     }
-    const qty = Number.parseInt(boardQty, 10);
-    if (!Number.isInteger(qty) || qty <= 0) {
-      setError('焊接板数必须为正整数');
+    const qty = inputQuantity(boardQty);
+    if (!(qty > 0 && qty <= pcb.unassembledQty)) {
+      setError(`焊接板数必须是 1 至 ${pcb.unassembledQty} 之间的整数`);
       return;
     }
     setSubmitting(true);
@@ -81,8 +75,8 @@ export function CreateBuildDialog({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           projectId: effectiveProjectId,
-          pcbBatchId,
-          bomUploadId,
+          pcbBatchId: pcb.id,
+          bomUploadId: bom.id,
           boardQty: qty,
           firmwareVersion: firmwareVersion.trim() || undefined,
         }),
@@ -100,6 +94,7 @@ export function CreateBuildDialog({
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
+        if (submitting) return;
         setOpen(next);
         if (next) {
           setProjectId((prev) => prev || projects[0]?.id || '');
@@ -136,8 +131,8 @@ export function CreateBuildDialog({
             <Text size="1" weight="medium">
               硬件项目
             </Text>
-            <Select.Root size="2" value={effectiveProjectId} onValueChange={setProjectId}>
-              <Select.Trigger placeholder="选择项目" />
+            <Select.Root size="2" value={effectiveProjectId} disabled={!projects.length} onValueChange={setProjectId}>
+              <Select.Trigger placeholder={projects.length ? '选择项目' : '请先创建项目'} />
               <Select.Content>
                 {projects.map((p) => (
                   <Select.Item key={p.id} value={p.id}>
@@ -154,7 +149,7 @@ export function CreateBuildDialog({
             </Text>
             <Select.Root
               size="2"
-              value={pcbBatchId}
+              value={pcb?.id ?? ''}
               onValueChange={setPcbBatchId}
               disabled={projectPcbs.length === 0}
             >
@@ -175,7 +170,7 @@ export function CreateBuildDialog({
             </Text>
             <Select.Root
               size="2"
-              value={bomUploadId}
+              value={bom?.id ?? ''}
               onValueChange={setBomUploadId}
               disabled={projectBoms.length === 0}
             >
@@ -199,6 +194,7 @@ export function CreateBuildDialog({
                 size="2"
                 type="number"
                 min="1"
+                max={pcb?.unassembledQty}
                 value={boardQty}
                 onChange={(e) => setBoardQty(e.target.value)}
               />
@@ -225,7 +221,7 @@ export function CreateBuildDialog({
             <Button
               size="2"
               onClick={() => void handleSubmit()}
-              disabled={submitting || !pcbBatchId || !bomUploadId}
+              disabled={submitting || !pcb || !bom}
             >
               {submitting ? '创建中...' : '创建任务'}
             </Button>
@@ -238,9 +234,11 @@ export function CreateBuildDialog({
 
 export function SettleSuccessDialog({
   build,
+  disabled,
   onSettled,
 }: {
   build: BuildRecordDto;
+  disabled: boolean;
   onSettled: (updated: BuildRecordDto) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -278,6 +276,7 @@ export function SettleSuccessDialog({
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
+        if (submitting) return;
         setOpen(next);
         if (next) {
           setFirmwareVersion(build.firmwareVersion ?? '');
@@ -287,7 +286,7 @@ export function SettleSuccessDialog({
       }}
     >
       <Dialog.Trigger>
-        <Button size="2" color="green">
+        <Button size="2" color="green" disabled={disabled}>
           <CheckIcon />
           焊接成功（产出成品）
         </Button>
@@ -317,7 +316,7 @@ export function SettleSuccessDialog({
 
           <Flex direction="column" gap="1">
             <Text size="1" weight="medium">
-              烧录固件版本
+              烧录固件版本（留空保留原值）
             </Text>
             <TextField.Root
               size="2"
@@ -329,7 +328,7 @@ export function SettleSuccessDialog({
 
           <Flex direction="column" gap="1">
             <Text size="1" weight="medium">
-              测试备注 / 成品编号
+              测试备注 / 成品编号（留空保留原值）
             </Text>
             <TextArea
               size="2"
@@ -358,15 +357,17 @@ export function SettleSuccessDialog({
 
 export function SettleScrapDialog({
   build,
+  disabled,
   onSettled,
 }: {
   build: BuildRecordDto;
+  disabled: boolean;
   onSettled: (updated: BuildRecordDto) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [scrapReason, setScrapReason] = useState('');
   const [testNotes, setTestNotes] = useState('');
-  const [salvageMap, setSalvageMap] = useState<Record<string, number>>({});
+  const [salvageMap, setSalvageMap] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -377,9 +378,9 @@ export function SettleScrapDialog({
 
   useEffect(() => {
     if (!open) return;
-    const init: Record<string, number> = {};
+    const init: Record<string, string> = {};
     for (const item of build.items ?? []) {
-      init[item.id] = item.salvagedQty;
+      init[item.id] = String(item.salvagedQty);
     }
     setSalvageMap(init);
     setScrapReason('');
@@ -387,20 +388,27 @@ export function SettleScrapDialog({
     setError(null);
   }, [open, build]);
 
+  const salvageQty = (item: (typeof sortedItems)[number]) =>
+    inputQuantity(salvageMap[item.id] ?? String(item.salvagedQty));
+  const invalidItem = sortedItems.find((item) => !(salvageQty(item) <= item.actualQty));
   const grossBomCost = sortedItems.reduce((s, i) => s + i.actualQty * i.unitCostSnapshot, 0);
-  const salvagedValue = sortedItems.reduce(
-    (s, i) => s + (salvageMap[i.id] ?? 0) * i.unitCostSnapshot,
+  const salvagedValue = invalidItem ? NaN : sortedItems.reduce(
+    (s, i) => s + salvageQty(i) * i.unitCostSnapshot,
     0,
   );
   const netBomScrap = Math.max(0, grossBomCost - salvagedValue);
 
   async function handleConfirm() {
+    if (invalidItem) {
+      setError(`${invalidItem.sku} 回收数必须是 0 至 ${invalidItem.actualQty} 之间的整数`);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
       const salvageItems = sortedItems.map((i) => ({
         itemId: i.id,
-        salvagedQty: Math.min(i.actualQty, Math.max(0, salvageMap[i.id] ?? 0)),
+        salvagedQty: salvageQty(i),
       }));
       const updated = await apiFetch<BuildRecordDto>(`/api/builds/${build.id}/settle`, {
         method: 'POST',
@@ -422,9 +430,9 @@ export function SettleScrapDialog({
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root open={open} onOpenChange={(next) => !submitting && setOpen(next)}>
       <Dialog.Trigger>
-        <Button size="2" variant="soft" color="red">
+        <Button size="2" variant="soft" color="red" disabled={disabled}>
           <Cross2Icon />
           焊接报废（连带报废 / 拆件回收）
         </Button>
@@ -473,16 +481,17 @@ export function SettleScrapDialog({
                 </Table.Header>
                 <Table.Body>
                   {sortedItems.map((item) => {
-                    const qty = salvageMap[item.id] ?? 0;
+                    const qty = salvageMap[item.id] ?? String(item.salvagedQty);
                     return (
                       <Table.Row key={item.id}>
                         <Table.Cell>
                           <Checkbox
-                            checked={qty > 0}
+                            checked={inputQuantity(qty) > 0}
+                            disabled={!item.actualQty}
                             onCheckedChange={(checked) => {
                               setSalvageMap((prev) => ({
                                 ...prev,
-                                [item.id]: checked ? item.actualQty : 0,
+                                [item.id]: checked ? String(item.actualQty) : '0',
                               }));
                             }}
                           />
@@ -504,13 +513,10 @@ export function SettleScrapDialog({
                             min="0"
                             max={String(item.actualQty)}
                             style={{ width: 72, marginLeft: 'auto' }}
-                            value={String(qty)}
+                            value={qty}
                             onChange={(e) => {
-                              const parsed = Number.parseInt(e.target.value, 10);
-                              const clamped = Number.isNaN(parsed)
-                                ? 0
-                                : Math.max(0, Math.min(item.actualQty, parsed));
-                              setSalvageMap((prev) => ({ ...prev, [item.id]: clamped }));
+                              const value = e.target.value;
+                              setSalvageMap((prev) => ({ ...prev, [item.id]: value }));
                             }}
                           />
                         </Table.Cell>

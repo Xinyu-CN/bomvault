@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   Badge,
@@ -27,7 +27,7 @@ import {
   Pencil1Icon,
   ReloadIcon,
 } from '@radix-ui/react-icons';
-import { apiFetch } from '@/components/api';
+import { fetchAllPages } from '@/components/api';
 import {
   CATEGORY_LABELS,
   CHANNEL_COLORS,
@@ -50,7 +50,6 @@ import {
   ORDER_CHANNELS,
   type ComponentDto,
   type OrderChannel,
-  type Paginated,
   type PurchaseOrderDto,
 } from '@/types/domain';
 
@@ -79,26 +78,34 @@ function InventoryContent() {
   const [historyComponent, setHistoryComponent] = useState<ComponentDto | null>(null);
   const [detailOrder, setDetailOrder] = useState<PurchaseOrderDto | null>(null);
 
+  const requestId = useRef(0);
   const loadAll = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
       const [compRes, orderRes] = await Promise.all([
-        apiFetch<Paginated<ComponentDto>>('/api/components?pageSize=1000'),
-        apiFetch<Paginated<PurchaseOrderDto>>('/api/orders?pageSize=200'),
+        fetchAllPages<ComponentDto>('/api/components'),
+        fetchAllPages<PurchaseOrderDto>('/api/orders'),
       ]);
-      setComponents(compRes.items);
-      setOrders(orderRes.items);
+      if (requestId.current !== id) return;
+      setComponents(compRes);
+      setOrders(orderRes);
     } catch (err) {
+      if (requestId.current !== id) return;
       setError(err instanceof Error ? err.message : '加载元器件与订单数据失败');
     } finally {
-      setLoading(false);
+      if (requestId.current === id) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const footprints = useMemo(() => {
     const set = new Set<string>();
@@ -108,11 +115,12 @@ function InventoryContent() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [components]);
 
+  const activeFootprint = footprints.some((fp) => 'fp:' + fp === footprintFilter) ? footprintFilter : 'ALL';
   const filteredComponents = useMemo(() => {
     const q = search.trim().toLowerCase();
     return components.filter((c) => {
       if (categoryFilter !== 'ALL' && c.category !== categoryFilter) return false;
-      if (footprintFilter !== 'ALL' && c.footprint !== footprintFilter) return false;
+      if (activeFootprint !== 'ALL' && 'fp:' + c.footprint !== activeFootprint) return false;
       if (lowStockOnly && !(c.minStockAlert > 0 && c.stockQty < c.minStockAlert)) return false;
       if (q) {
         const hay = [
@@ -130,7 +138,7 @@ function InventoryContent() {
       }
       return true;
     });
-  }, [components, search, categoryFilter, footprintFilter, lowStockOnly]);
+  }, [components, search, categoryFilter, activeFootprint, lowStockOnly]);
 
   const filteredOrders = useMemo(() => {
     if (channelFilter === 'ALL') return orders;
@@ -151,7 +159,7 @@ function InventoryContent() {
               刷新
             </Button>
             <LcscImportDialog onImported={() => void loadAll()} />
-            <ManualOrderDialog existingSkus={existingSkus} onCreated={() => void loadAll()} />
+            <ManualOrderDialog disabled={loading || !!error} existingSkus={existingSkus} onCreated={() => void loadAll()} />
           </>
         }
       />
@@ -202,12 +210,12 @@ function InventoryContent() {
                   </Select.Content>
                 </Select.Root>
 
-                <Select.Root value={footprintFilter} onValueChange={setFootprintFilter} size="2">
+                <Select.Root value={activeFootprint} onValueChange={setFootprintFilter} size="2">
                   <Select.Trigger placeholder="封装" />
                   <Select.Content>
                     <Select.Item value="ALL">全部封装</Select.Item>
                     {footprints.map((fp) => (
-                      <Select.Item key={fp} value={fp}>
+                      <Select.Item key={fp} value={`fp:${fp}`}>
                         {fp}
                       </Select.Item>
                     ))}
@@ -404,7 +412,7 @@ function InventoryContent() {
                       <Table.Row>
                         <Table.Cell colSpan={9}>
                           <Text size="2" color="gray">
-                            暂无采购订单记录。
+                            {loading ? '正在加载采购订单...' : '暂无采购订单记录。'}
                           </Text>
                         </Table.Cell>
                       </Table.Row>

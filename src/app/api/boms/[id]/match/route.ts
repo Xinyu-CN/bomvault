@@ -1,5 +1,5 @@
-import { badRequest, handle, ok } from '@/server/http';
-import { matchRequestSchema } from '@/server/schemas';
+import { badRequest, handle, ok, parseQuery } from '@/server/http';
+import { matchRequestSchema, previewQuerySchema } from '@/server/schemas';
 import { matchBom } from '@/server/services/bomService';
 
 export const dynamic = 'force-dynamic';
@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return handle(async () => {
     const { id } = await params;
+    const { preview } = parseQuery(request, previewQuerySchema);
     const text = await request.text();
     let raw: unknown = {};
     if (text.trim().length > 0) {
@@ -17,6 +18,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
     }
     const body = matchRequestSchema.parse(raw);
-    return ok(await matchBom(id, body.boardQty ?? 1));
+    return ok(await matchBom(id, body.boardQty ?? 1, { preview }));
   });
 }

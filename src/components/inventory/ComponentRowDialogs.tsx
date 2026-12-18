@@ -15,6 +15,7 @@ import {
   TextField,
 } from '@radix-ui/themes';
 import { ExclamationTriangleIcon } from '@radix-ui/react-icons';
+import { inputQuantity } from '@/components/inputs';
 import { apiFetch } from '@/components/api';
 import {
   formatDateTime,
@@ -58,6 +59,9 @@ export function EditComponentDialog({
 
   async function handleSave() {
     if (!component) return;
+    const threshold = inputQuantity(minStockAlert);
+    if (!name.trim()) return setError('请填写元器件名称');
+    if (Number.isNaN(threshold)) return setError('预警阈值必须为非负整数');
     setSaving(true);
     setError(null);
     try {
@@ -68,7 +72,7 @@ export function EditComponentDialog({
           name: name.trim(),
           brand: brand.trim() || null,
           storageLocation: storageLocation.trim() || null,
-          minStockAlert: Number.parseInt(minStockAlert, 10) || 0,
+          minStockAlert: threshold,
           notes: notes.trim() || null,
         }),
       });
@@ -82,7 +86,7 @@ export function EditComponentDialog({
   }
 
   return (
-    <Dialog.Root open={Boolean(component)} onOpenChange={(o) => !o && onClose()}>
+    <Dialog.Root open={Boolean(component)} onOpenChange={(o) => !o && !saving && onClose()}>
       <Dialog.Content maxWidth="440px">
         <Dialog.Title size="4">编辑元器件信息</Dialog.Title>
         {component ? (
@@ -146,7 +150,7 @@ export function EditComponentDialog({
           </Flex>
 
           <Flex justify="end" gap="2" mt="2">
-            <Button variant="soft" color="gray" size="2" onClick={onClose}>
+            <Button variant="soft" color="gray" size="2" onClick={onClose} disabled={saving}>
               取消
             </Button>
             <Button size="2" onClick={() => void handleSave()} disabled={saving}>
@@ -180,7 +184,7 @@ export function AdjustStockDialog({
     setError(null);
   }, [component]);
 
-  const parsedQty = Number.parseInt(newQty, 10);
+  const parsedQty = inputQuantity(newQty);
   const delta = component && !Number.isNaN(parsedQty) ? parsedQty - component.stockQty : 0;
 
   async function handleSubmit() {
@@ -210,7 +214,7 @@ export function AdjustStockDialog({
   }
 
   return (
-    <Dialog.Root open={Boolean(component)} onOpenChange={(o) => !o && onClose()}>
+    <Dialog.Root open={Boolean(component)} onOpenChange={(o) => !o && !saving && onClose()}>
       <Dialog.Content maxWidth="400px">
         <Dialog.Title size="4">手动盘点调整库存</Dialog.Title>
         {component ? (
@@ -275,7 +279,7 @@ export function AdjustStockDialog({
           </Flex>
 
           <Flex justify="end" gap="2" mt="2">
-            <Button variant="soft" color="gray" size="2" onClick={onClose}>
+            <Button variant="soft" color="gray" size="2" onClick={onClose} disabled={saving}>
               取消
             </Button>
             <Button size="2" onClick={() => void handleSubmit()} disabled={saving}>
@@ -302,6 +306,7 @@ export function TransactionsDialog({
   useEffect(() => {
     if (!component) return;
     let active = true;
+    setTxs([]);
     setLoading(true);
     setError(null);
     apiFetch<InventoryTransactionDto[]>(`/api/components/${component.id}/transactions`)
@@ -343,7 +348,7 @@ export function TransactionsDialog({
               加载中...
             </Text>
           </Flex>
-        ) : txs.length === 0 ? (
+        ) : error ? null : txs.length === 0 ? (
           <Text size="2" color="gray">
             暂无库存变动流水。
           </Text>

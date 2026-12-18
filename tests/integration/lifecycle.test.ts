@@ -1,16 +1,5 @@
-import { execSync } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-const dbFile = path.resolve(__dirname, '../../prisma/test-lifecycle.db');
-process.env.DATABASE_URL = `file:${dbFile}`;
-
-function removeDbFiles() {
-  for (const suffix of ['', '-journal', '-wal', '-shm']) {
-    fs.rmSync(`${dbFile}${suffix}`, { force: true });
-  }
-}
+import { describe, expect, it } from 'vitest';
+import { useTestDb } from './testDb';
 
 const LCSC_CSV = [
   '商品编号,商品型号,品牌,封装,商品名称,数量,单价,金额',
@@ -31,20 +20,7 @@ const state: {
 } = { ids: {}, projectId: '', pcbId: '', bomId: '', buildId: '' };
 
 describe('lifecycle', () => {
-  beforeAll(async () => {
-    removeDbFiles();
-    execSync('npx prisma db push --skip-generate --force-reset', {
-      cwd: path.resolve(__dirname, '../..'),
-      env: { ...process.env, DATABASE_URL: `file:${dbFile}` },
-      stdio: 'pipe',
-    });
-  }, 120000);
-
-  afterAll(async () => {
-    const { resetDbClient } = await import('@/server/db');
-    await resetDbClient();
-    removeDbFiles();
-  });
+  useTestDb();
 
   it('imports an LCSC order with shipping and discount and allocates costs exactly', async () => {
     const { importLcscOrder } = await import('@/server/services/orderService');

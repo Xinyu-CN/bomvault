@@ -96,6 +96,7 @@ export async function createBuild(input: CreateBuildRequest): Promise<BuildRecor
     for (const [componentId, entry] of grouped) {
       const component = componentsById.get(componentId);
       const planned = entry.qtyPerBoard * input.boardQty;
+      if (planned > 2147483647) throw badRequest('Planned quantity is too large');
       await tx.buildConsumptionItem.create({
         data: {
           buildRecordId: build.id,

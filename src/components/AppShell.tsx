@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Box, Button, Code, Flex, Heading, Separator, Text, Theme } from '@radix-ui/themes';
+import { Box, Button, Flex, Heading, Separator, Text, Theme } from '@radix-ui/themes';
 import {
   ArchiveIcon,
   BarChartIcon,
@@ -71,14 +71,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           }}
         >
           <Box px="2" py="1">
-            <Flex align="center" justify="between">
-              <Heading size="3" weight="bold">
-                BenchStock
-              </Heading>
-              <Code size="1" variant="soft" color="gray">
-                v0.1
-              </Code>
-            </Flex>
+            <Heading size="3" weight="bold">
+              BenchStock
+            </Heading>
             <Text as="div" size="1" color="gray" mt="1">
               BOM / 库存 / PCB 台账
             </Text>

@@ -59,8 +59,8 @@ export function toErrorResponse(error: unknown): NextResponse<ApiErrorResponse> 
       return errorResponse(409, 'CONFLICT', 'Record is referenced by other records');
     }
   }
-  const message = error instanceof Error ? error.message : 'Unexpected error';
-  return errorResponse(500, 'INTERNAL_ERROR', message);
+  console.error(error);
+  return errorResponse(500, 'INTERNAL_ERROR', 'Internal server error');
 }
 
 /** Wraps a route handler body so every failure becomes the standard error envelope. */
@@ -76,6 +76,7 @@ export function parseQuery<T>(request: Request, schema: ZodType<T>): T {
   const url = new URL(request.url);
   const raw: Record<string, string> = {};
   url.searchParams.forEach((value, key) => {
+    if (key === 'preview' && Object.hasOwn(raw, key)) throw badRequest('Duplicate preview parameter');
     raw[key] = value;
   });
   return schema.parse(raw);
@@ -96,7 +97,9 @@ export async function readJson(request: Request): Promise<unknown> {
 export async function readJsonOrForm(request: Request): Promise<Record<string, unknown>> {
   const contentType = request.headers.get('content-type') ?? '';
   if (contentType.includes('multipart/form-data')) {
-    const form = await request.formData();
+    const form = await request.formData().catch(() => {
+      throw badRequest('Invalid multipart form');
+    });
     const result: Record<string, unknown> = {};
     for (const [key, value] of form.entries()) {
       if (typeof value === 'string') {
@@ -118,5 +121,11 @@ export async function readJsonOrForm(request: Request): Promise<Record<string, u
 }
 
 export function decodeContent(content: string, encoding: 'text' | 'base64' | undefined): Buffer | string {
-  return encoding === 'base64' ? Buffer.from(content, 'base64') : content;
+  if (encoding !== 'base64') return content;
+  const encoded = content.replace(/\s/g, '');
+  const bytes = Buffer.from(encoded, 'base64');
+  if (!bytes.length || bytes.toString('base64').replace(/=+$/, '') !== encoded.replace(/={1,2}$/, '')) {
+    throw badRequest('Invalid base64 content');
+  }
+  return bytes;
 }

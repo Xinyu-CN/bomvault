@@ -11,14 +11,19 @@ const channel = z.enum(ORDER_CHANNELS);
 const text = z.string().trim().min(1);
 const optText = z.string().trim().min(1).optional();
 const money = z.number().finite().min(0);
-const posInt = z.number().int().positive();
-const nonNegInt = z.number().int().min(0);
+const posInt = z.int32().positive();
+const nonNegInt = z.int32().min(0);
 const isoDate = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'Invalid date');
 const encoding = z.enum(['text', 'base64']);
 
 /** Query helpers. Values arrive as strings. */
 const qInt = z.coerce.number().int();
 const qBool = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
+const numericInput = z.union([z.number(), z.string().trim().min(1)]).pipe(z.coerce.number());
+const formMoney = numericInput.pipe(money);
+
+export const previewQuerySchema = z.object({ preview: qBool.optional() });
+export const recordIdSchema = z.object({ id: text });
 
 // Orders
 
@@ -33,6 +38,10 @@ export const purchaseOrderItemSchema = z.object({
   quantity: posInt,
   unitPrice: money,
   storageLocation: optText,
+});
+
+export const createOrderQuerySchema = z.object({
+  skuPrefix: z.string().regex(/^[A-Z0-9]+$/).optional(),
 });
 
 export const createOrderSchema = z.object({
@@ -52,9 +61,9 @@ export const importJlcOrderSchema = z.object({
   fileName: optText,
   orderNumber: optText,
   orderDate: isoDate.optional(),
-  shippingFee: z.coerce.number().min(0).optional(),
-  discountAmount: z.coerce.number().min(0).optional(),
-  totalPaid: z.coerce.number().min(0).optional(),
+  shippingFee: formMoney.optional(),
+  discountAmount: formMoney.optional(),
+  totalPaid: formMoney.optional(),
 });
 
 export const orderListQuerySchema = z.object({
@@ -143,6 +152,14 @@ export const pcbListQuerySchema = z.object({
 
 // BOM
 
+export const bomListQuerySchema = z.object({ projectId: optText });
+export const previewBomSchema = z.object({
+  content: z.string().min(1),
+  encoding: encoding.optional(),
+  fileName: optText,
+  formatHint: z.enum(['LCEDA', 'KICAD', 'GENERIC']).optional(),
+});
+
 export const uploadBomLineSchema = z.object({
   designators: z.array(text).min(1),
   qtyPerBoard: posInt.optional(),
@@ -153,15 +170,12 @@ export const uploadBomLineSchema = z.object({
   category: category.optional(),
 });
 
-export const uploadBomSchema = z
-  .object({
+export const uploadBomSchema = previewBomSchema
+  .partial({ content: true })
+  .extend({
     projectId: text,
     name: text,
     revision: optText,
-    content: z.string().min(1).optional(),
-    encoding: encoding.optional(),
-    fileName: optText,
-    formatHint: z.enum(['LCEDA', 'KICAD', 'GENERIC']).optional(),
     lines: z.array(uploadBomLineSchema).min(1).optional(),
   })
   .refine((v) => v.content !== undefined || v.lines !== undefined, {
@@ -169,7 +183,7 @@ export const uploadBomSchema = z
   });
 
 export const matchRequestSchema = z.object({
-  boardQty: z.coerce.number().int().positive().optional(),
+  boardQty: numericInput.pipe(posInt).optional(),
 });
 
 export const updateSelectionsSchema = z.object({
@@ -180,10 +194,10 @@ export const updateSelectionsSchema = z.object({
 
 export const bomExportQuerySchema = z.object({
   type: z.enum(['shortage-csv', 'pick-list']),
-  boardQty: qInt.min(1).optional(),
-  passiveBufferRatio: z.coerce.number().min(0).max(10).optional(),
-  passiveMinOrderQty: qInt.min(0).optional(),
-  minOrderQtyStep: qInt.min(1).optional(),
+  boardQty: numericInput.pipe(posInt).optional(),
+  passiveBufferRatio: numericInput.pipe(z.number().min(0).max(10)).optional(),
+  passiveMinOrderQty: numericInput.pipe(nonNegInt).optional(),
+  minOrderQtyStep: numericInput.pipe(posInt).optional(),
 });
 
 // Builds
@@ -231,10 +245,6 @@ export const annualQuerySchema = z.object({
   year: qInt.min(2000).max(2100).optional(),
 });
 
-export const backupPayloadSchema = z.object({
-  version: z.literal(1),
-  exportedAt: z.string(),
-  tables: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))),
-});
+export { backupPayloadSchema } from '@/lib/backup';
 
 export const matchStatusSchema = z.enum(BOM_MATCH_STATUSES);

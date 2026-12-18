@@ -18,18 +18,21 @@ import {
   TextField,
 } from '@radix-ui/themes';
 import { ExclamationTriangleIcon, PlusIcon, TrashIcon, UploadIcon } from '@radix-ui/react-icons';
+import { generateInternalSku, normalizeFootprint } from '@/lib/parsers/components';
+import { inputNumber, inputQuantity, localDate, optionalFee } from '@/components/inputs';
 import { apiFetch, readFileForUpload } from '@/components/api';
 import {
   CATEGORY_LABELS,
   CHANNEL_LABELS,
   formatMoney,
   formatUnitCost,
-  generatePreviewSku,
 } from '@/components/format';
 import {
   COMPONENT_CATEGORIES,
   ORDER_CHANNELS,
   type ComponentCategory,
+  type ImportJlcOrderRequest,
+  type ImportOrderResult,
   type OrderChannel,
   type PurchaseOrderDto,
 } from '@/types/domain';
@@ -64,9 +67,9 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
     fileName: string;
   } | null>(null);
   const [orderNumber, setOrderNumber] = useState('');
-  const [orderDate, setOrderDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [shippingFee, setShippingFee] = useState('0');
-  const [discountAmount, setDiscountAmount] = useState('0');
+  const [orderDate, setOrderDate] = useState('');
+  const [shippingFee, setShippingFee] = useState('');
+  const [discountAmount, setDiscountAmount] = useState('');
   const [preview, setPreview] = useState<LcscPreviewResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,86 +77,63 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
   function reset() {
     setFileData(null);
     setOrderNumber('');
-    setOrderDate(new Date().toISOString().slice(0, 10));
-    setShippingFee('0');
-    setDiscountAmount('0');
+    setOrderDate('');
+    setShippingFee('');
+    setDiscountAmount('');
     setPreview(null);
     setError(null);
   }
 
   async function handleFileChange(file: File | null) {
+    if (fileData) reset();
     setError(null);
-    setPreview(null);
-    if (!file) {
-      setFileData(null);
-      return;
-    }
+    if (!file) return;
+    setLoading(true);
     try {
-      const data = await readFileForUpload(file);
-      setFileData(data);
+      setFileData(await readFileForUpload(file));
     } catch (err) {
       setError(err instanceof Error ? err.message : '读取文件失败');
-    }
-  }
-
-  async function runPreview() {
-    if (!fileData) {
-      setError('请先选择立创商城 CSV 或 XLSX 订单文件');
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await apiFetch<LcscPreviewResult>('/api/orders/import-jlc?preview=true', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          content: fileData.content,
-          encoding: fileData.encoding,
-          fileName: fileData.fileName,
-          orderNumber: orderNumber.trim() || undefined,
-          orderDate: orderDate || undefined,
-          shippingFee: Number(shippingFee) || 0,
-          discountAmount: Number(discountAmount) || 0,
-        }),
-      });
-      setPreview(result);
-      if (!orderNumber.trim() && result.orderNumber) setOrderNumber(result.orderNumber);
-      if (result.orderDate) setOrderDate(result.orderDate.slice(0, 10));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '预览解析失败');
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleConfirm() {
-    if (!fileData) return;
-    if (!orderNumber.trim()) {
-      setError('请填写订单号');
-      return;
-    }
+  async function submit(previewOnly: boolean) {
+    if (!fileData || loading) return;
     setLoading(true);
     setError(null);
     try {
-      await apiFetch('/api/orders/import-jlc', {
+      const body: ImportJlcOrderRequest = {
+        ...fileData,
+        orderNumber: orderNumber.trim() || undefined,
+        orderDate: orderDate || undefined,
+        shippingFee: optionalFee(shippingFee, '运费'),
+        discountAmount: optionalFee(discountAmount, '优惠'),
+      };
+      const init = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          content: fileData.content,
-          encoding: fileData.encoding,
-          fileName: fileData.fileName,
-          orderNumber: orderNumber.trim(),
-          orderDate,
-          shippingFee: Number(shippingFee) || 0,
-          discountAmount: Number(discountAmount) || 0,
-        }),
-      });
+        body: JSON.stringify(body),
+      };
+      if (previewOnly) {
+        setPreview(null);
+        const result = await apiFetch<LcscPreviewResult>('/api/orders/import-jlc?preview=true', init);
+        setPreview(result);
+        setOrderNumber(result.orderNumber ?? '');
+        setOrderDate(result.orderDate?.slice(0, 10) ?? '');
+        setShippingFee(String(result.shippingFee));
+        setDiscountAmount(String(result.discountAmount));
+        return;
+      }
+      if (!preview) throw new Error('请先核对摊销预览');
+      if (!body.orderNumber) throw new Error('请填写订单号');
+      if (!body.orderDate || Number.isNaN(Date.parse(body.orderDate))) throw new Error('请填写订单日期');
+      await apiFetch<ImportOrderResult>('/api/orders/import-jlc', init);
       setOpen(false);
       reset();
       onImported();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '订单入库失败');
+      setError(err instanceof Error ? err.message : previewOnly ? '预览解析失败' : '订单入库失败');
     } finally {
       setLoading(false);
     }
@@ -163,6 +143,7 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
+        if (loading) return;
         setOpen(next);
         if (!next) reset();
       }}
@@ -177,7 +158,7 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
       <Dialog.Content maxWidth="820px">
         <Dialog.Title size="4">导入立创商城订单</Dialog.Title>
         <Dialog.Description size="2" color="gray" mb="3">
-          上传立创商城导出的 CSV 或 XLSX 订单明细，按行金额占比精确摊销运费与满减（整数厘零误差）。
+          先选择 CSV 或 XLSX 文件。留空的字段从文件读取，文件中有实付金额时按实付摊销。
         </Dialog.Description>
 
         <Flex direction="column" gap="3">
@@ -197,7 +178,8 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
               </Text>
               <input
                 type="file"
-                accept=".csv,.xlsx,.xls"
+                accept=".csv,.xlsx"
+                disabled={loading}
                 onChange={(e) => void handleFileChange(e.target.files?.[0] ?? null)}
               />
             </Flex>
@@ -208,6 +190,7 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
               <TextField.Root
                 size="2"
                 placeholder="例如 SO2603200001"
+                disabled={loading}
                 value={orderNumber}
                 onChange={(e) => setOrderNumber(e.target.value)}
               />
@@ -219,6 +202,7 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
               <TextField.Root
                 size="2"
                 type="date"
+                disabled={loading}
                 value={orderDate}
                 onChange={(e) => setOrderDate(e.target.value)}
               />
@@ -233,8 +217,9 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
                   type="number"
                   step="0.01"
                   min="0"
+                  disabled={loading}
                   value={shippingFee}
-                  onChange={(e) => setShippingFee(e.target.value)}
+                  onChange={(e) => { setShippingFee(e.target.value); setPreview(null); }}
                 />
               </Flex>
               <Flex direction="column" gap="1">
@@ -246,8 +231,9 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
                   type="number"
                   step="0.01"
                   min="0"
+                  disabled={loading}
                   value={discountAmount}
-                  onChange={(e) => setDiscountAmount(e.target.value)}
+                  onChange={(e) => { setDiscountAmount(e.target.value); setPreview(null); }}
                 />
               </Flex>
             </Grid>
@@ -255,9 +241,9 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
 
           <Flex justify="between" align="center">
             <Text size="1" color="gray">
-              修改运费或优惠后可重新点击“解析与摊销预览”核对单价。
+              修改运费或优惠后请重新点击“解析与摊销预览”核对单价。
             </Text>
-            <Button size="2" variant="soft" onClick={() => void runPreview()} disabled={loading || !fileData}>
+            <Button size="2" variant="soft" onClick={() => void submit(true)} disabled={loading || !fileData}>
               {loading ? '解析中...' : '解析与摊销预览'}
             </Button>
           </Flex>
@@ -330,7 +316,7 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
                 取消
               </Button>
             </Dialog.Close>
-            <Button size="2" onClick={() => void handleConfirm()} disabled={loading || !fileData}>
+            <Button size="2" onClick={() => void submit(false)} disabled={loading || !preview}>
               确认入库
             </Button>
           </Flex>
@@ -350,7 +336,6 @@ interface ManualRow {
   quantity: string;
   unitPrice: string;
   storageLocation: string;
-  manualSku: string;
 }
 
 function emptyRow(key: number): ManualRow {
@@ -364,21 +349,22 @@ function emptyRow(key: number): ManualRow {
     quantity: '10',
     unitPrice: '1.00',
     storageLocation: '',
-    manualSku: '',
   };
 }
 
 export function ManualOrderDialog({
   existingSkus,
+  disabled,
   onCreated,
 }: {
   existingSkus: readonly string[];
+  disabled: boolean;
   onCreated: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [channel, setChannel] = useState<OrderChannel>('TAOBAO');
   const [orderNumber, setOrderNumber] = useState('');
-  const [orderDate, setOrderDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [orderDate, setOrderDate] = useState(localDate);
   const [skuPrefix, setSkuPrefix] = useState('TB');
   const [shippingFee, setShippingFee] = useState('0');
   const [discountAmount, setDiscountAmount] = useState('0');
@@ -391,7 +377,7 @@ export function ManualOrderDialog({
   function reset() {
     setChannel('TAOBAO');
     setOrderNumber('');
-    setOrderDate(new Date().toISOString().slice(0, 10));
+    setOrderDate(localDate());
     setSkuPrefix('TB');
     setShippingFee('0');
     setDiscountAmount('0');
@@ -401,34 +387,28 @@ export function ManualOrderDialog({
     setError(null);
   }
 
-  // Compute sequential preview SKUs across rows without collisions.
-  const previewSkus: string[] = [];
+  // Preview only. The server assigns the final SKU inside the order transaction.
+  const prefix = skuPrefix.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'TB';
   const accumulated = [...existingSkus];
-  for (const row of rows) {
-    if (row.manualSku.trim()) {
-      const s = row.manualSku.trim();
-      previewSkus.push(s);
-      accumulated.push(s);
-    } else {
-      const s = generatePreviewSku({
-        prefix: skuPrefix || 'TB',
-        category: row.category,
-        footprint: row.footprint,
-        existingSkus: accumulated,
-      });
-      previewSkus.push(s);
-      accumulated.push(s);
-    }
-  }
+  const previewSkus = rows.map((row) => {
+    const sku = generateInternalSku({
+      prefix,
+      category: row.category,
+      footprint: normalizeFootprint(row.footprint),
+      existingSkus: accumulated,
+    });
+    accumulated.push(sku);
+    return sku;
+  });
 
-  const subtotal = rows.reduce(
-    (sum, r) => sum + (Number(r.quantity) || 0) * (Number(r.unitPrice) || 0),
+  const subtotalMilli = rows.reduce(
+    (sum, r) => sum + Math.round(inputQuantity(r.quantity) * inputNumber(r.unitPrice) * 1000),
     0,
   );
-  const estimatedPaid = Math.max(
-    0,
-    subtotal + (Number(shippingFee) || 0) - (Number(discountAmount) || 0),
-  );
+  const subtotal = subtotalMilli / 1000;
+  const fee = inputNumber(shippingFee || '0');
+  const discount = inputNumber(discountAmount || '0');
+  const estimatedPaid = (subtotalMilli + Math.round((fee - discount) * 1000)) / 1000;
 
   function updateRow(key: number, patch: Partial<ManualRow>) {
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -440,15 +420,16 @@ export function ManualOrderDialog({
       setError('请填写订单号');
       return;
     }
-    const items = rows.map((row, idx) => ({
-      sku: row.manualSku.trim() || previewSkus[idx],
+    if (!orderDate || Number.isNaN(Date.parse(orderDate))) return setError('请填写订单日期');
+    if (!(fee >= 0 && discount >= 0)) return setError('运费和优惠必须为非负数');
+    const items = rows.map((row) => ({
       name: row.name.trim(),
       brand: row.brand.trim() || undefined,
       category: row.category,
       footprint: row.footprint.trim() || undefined,
       specText: row.specText.trim() || undefined,
-      quantity: Number.parseInt(row.quantity, 10),
-      unitPrice: Number(row.unitPrice),
+      quantity: inputQuantity(row.quantity),
+      unitPrice: inputNumber(row.unitPrice),
       storageLocation: row.storageLocation.trim() || undefined,
     }));
     for (let i = 0; i < items.length; i++) {
@@ -466,17 +447,21 @@ export function ManualOrderDialog({
       }
     }
 
+    if (!Number.isSafeInteger(subtotalMilli) || !Number.isFinite(estimatedPaid)) {
+      return setError('订单金额过大');
+    }
+    if (estimatedPaid < 0) return setError('优惠不能超过货品小计与运费之和');
     setSubmitting(true);
     try {
-      await apiFetch<PurchaseOrderDto>('/api/orders', {
+      await apiFetch<PurchaseOrderDto>(`/api/orders?skuPrefix=${prefix}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           channel,
           orderNumber: orderNumber.trim(),
           orderDate,
-          shippingFee: Number(shippingFee) || 0,
-          discountAmount: Number(discountAmount) || 0,
+          shippingFee: fee,
+          discountAmount: discount,
           notes: notes.trim() || undefined,
           items,
         }),
@@ -495,12 +480,13 @@ export function ManualOrderDialog({
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
+        if (submitting) return;
         setOpen(next);
         if (!next) reset();
       }}
     >
       <Dialog.Trigger>
-        <Button size="2">
+        <Button size="2" disabled={disabled}>
           <PlusIcon />
           淘宝 / 手动入库
         </Button>
@@ -728,10 +714,10 @@ export function ManualOrderDialog({
 
             <Flex gap="4" align="center" className="tabular-nums">
               <Text size="2" color="gray">
-                货品小计：{formatMoney(subtotal)}
+                货品小计：{formatMoney(subtotal, 3)}
               </Text>
               <Badge size="2" variant="soft" color="blue">
-                预计实付：{formatMoney(estimatedPaid)}
+                预计实付：{formatMoney(estimatedPaid, 3)}
               </Badge>
             </Flex>
           </Flex>

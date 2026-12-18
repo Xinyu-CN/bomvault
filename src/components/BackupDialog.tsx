@@ -14,10 +14,12 @@ import {
 } from '@radix-ui/themes';
 import { DownloadIcon, ExclamationTriangleIcon, UploadIcon } from '@radix-ui/react-icons';
 import type { BackupPayload, RestoreBackupResult } from '@/types/domain';
-import { apiFetch, downloadTextFile } from './api';
+import { backupPayloadSchema } from '@/lib/backup';
+import { apiFetch, downloadTextFile, fetchAttachment } from './api';
 
 export function BackupDialog() {
   const [open, setOpen] = useState(false);
+  const [reading, setReading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -31,11 +33,7 @@ export function BackupDialog() {
     setErrorMessage(null);
     setStatusMessage(null);
     try {
-      const response = await fetch('/api/backup', { cache: 'no-store' });
-      if (!response.ok) {
-        throw new Error(`导出失败 (HTTP ${response.status})`);
-      }
-      const text = await response.text();
+      const text = await fetchAttachment('/api/backup', 'application/json');
       const stamp = new Date().toISOString().slice(0, 10);
       downloadTextFile(text, `benchstock-backup-${stamp}.json`, 'application/json;charset=utf-8');
       setStatusMessage(`已导出备份文件 benchstock-backup-${stamp}.json`);
@@ -52,16 +50,16 @@ export function BackupDialog() {
     setPendingPayload(null);
     setPendingFileName('');
     if (!file) return;
+    setReading(true);
     try {
-      const raw = await file.text();
-      const parsed = JSON.parse(raw) as BackupPayload;
-      if (!parsed || parsed.version !== 1 || !parsed.tables) {
-        throw new Error('备份文件格式无效：缺少 version=1 或 tables 字段');
-      }
-      setPendingPayload(parsed);
+      const parsed = backupPayloadSchema.safeParse(JSON.parse(await file.text()));
+      if (!parsed.success) throw new Error('备份文件格式无效或缺少数据表');
+      setPendingPayload(parsed.data);
       setPendingFileName(file.name);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'JSON 解析失败');
+      setErrorMessage(err instanceof SyntaxError ? '备份文件不是有效的 JSON' : err instanceof Error ? err.message : '读取备份失败');
+    } finally {
+      setReading(false);
     }
   }
 
@@ -100,7 +98,16 @@ export function BackupDialog() {
 
   return (
     <>
-      <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Root open={open} onOpenChange={(next) => {
+        if (restoring || reading || exporting) return;
+        setOpen(next);
+        if (!next) {
+          setPendingPayload(null);
+          setPendingFileName('');
+          setErrorMessage(null);
+          setStatusMessage(null);
+        }
+      }}>
         <Dialog.Trigger>
           <Button
             variant="ghost"
@@ -143,7 +150,7 @@ export function BackupDialog() {
                   包含采购单、元器件、库存流水、项目、PCB、BOM 与焊接记录
                 </Text>
               </Box>
-              <Button size="2" variant="soft" onClick={handleExport} disabled={exporting}>
+              <Button size="2" variant="soft" onClick={handleExport} disabled={exporting || restoring}>
                 <DownloadIcon />
                 {exporting ? '导出中...' : '下载备份'}
               </Button>
@@ -161,6 +168,7 @@ export function BackupDialog() {
               <input
                 type="file"
                 accept=".json,application/json"
+                disabled={reading || restoring}
                 onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null)}
               />
               {pendingPayload ? (
@@ -182,7 +190,7 @@ export function BackupDialog() {
                 <Button
                   color="red"
                   size="2"
-                  disabled={!pendingPayload || restoring}
+                  disabled={!pendingPayload || restoring || reading || exporting}
                   onClick={() => setConfirmOpen(true)}
                 >
                   <UploadIcon />
@@ -194,7 +202,7 @@ export function BackupDialog() {
         </Dialog.Content>
       </Dialog.Root>
 
-      <AlertDialog.Root open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <AlertDialog.Root open={confirmOpen} onOpenChange={(next) => !restoring && setConfirmOpen(next)}>
         <AlertDialog.Content maxWidth="420px">
           <AlertDialog.Title size="4">确认覆盖当前数据库</AlertDialog.Title>
           <AlertDialog.Description size="2">
@@ -207,11 +215,9 @@ export function BackupDialog() {
                 取消
               </Button>
             </AlertDialog.Cancel>
-            <AlertDialog.Action>
-              <Button color="red" size="2" onClick={handleConfirmRestore} disabled={restoring}>
-                {restoring ? '恢复中...' : '确认覆盖恢复'}
-              </Button>
-            </AlertDialog.Action>
+            <Button color="red" size="2" onClick={handleConfirmRestore} disabled={restoring}>
+              {restoring ? '恢复中...' : '确认覆盖恢复'}
+            </Button>
           </Flex>
         </AlertDialog.Content>
       </AlertDialog.Root>

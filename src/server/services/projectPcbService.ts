@@ -11,6 +11,7 @@ import type {
 } from '@/types/domain';
 import { getDb } from '../db';
 import { badRequest, conflict, decodeContent, notFound } from '../http';
+import { createPcbBatchSchema } from '../schemas';
 import { toPcbDto } from '../mappers';
 
 const countInclude = {
@@ -118,6 +119,10 @@ export async function importJlcPcbBatches(
     for (const p of parsed) {
       const revision = p.revision ?? input.revision;
       if (!revision) throw badRequest('Revision is required');
+      createPcbBatchSchema.parse({
+        ...p, projectId: input.projectId, revision,
+        orderNumber: p.orderNumber ?? undefined, orderDate: p.orderDate ?? undefined,
+      });
       const row = await tx.pcbBatch.create({
         data: {
           projectId: input.projectId,

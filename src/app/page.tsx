@@ -109,7 +109,7 @@ export default function DashboardPage() {
     <Flex direction="column" style={{ flex: 1, minWidth: 0 }}>
       <PageHeader
         title="工作台"
-        subtitle={data ? `${data.year} 年度台账实时状态` : '实时库存与作业状态'}
+        subtitle={data ? `${data.year} 年度台账` : '库存与作业状态'}
         actions={
           <>
             <Button size="2" variant="soft" color="gray" onClick={() => void load()} disabled={loading}>
@@ -321,7 +321,7 @@ export default function DashboardPage() {
                                 {order.items.length}
                               </Table.Cell>
                               <Table.Cell align="right" className="tabular-nums">
-                                {formatMoney(order.totalPaid)}
+                                {formatMoney(order.totalPaid, 3)}
                               </Table.Cell>
                             </Table.Row>
                           ))}

@@ -2,27 +2,13 @@ import { Prisma } from '@prisma/client';
 import type { BackupPayload, RestoreBackupResult } from '@/types/domain';
 import { getDb, type Tx } from '../db';
 import { badRequest } from '../http';
-import { backupPayloadSchema } from '../schemas';
+import { backupPayloadSchema, TABLES } from '@/lib/backup';
 
 interface TableDelegate {
   findMany(): Promise<Array<Record<string, unknown>>>;
   deleteMany(): Promise<unknown>;
   createMany(args: { data: Array<Record<string, unknown>> }): Promise<unknown>;
 }
-
-/** Insert order respects foreign keys. Deletion runs in reverse. */
-const TABLES = [
-  ['Component', 'component'],
-  ['PurchaseOrder', 'purchaseOrder'],
-  ['PurchaseOrderItem', 'purchaseOrderItem'],
-  ['InventoryTransaction', 'inventoryTransaction'],
-  ['Project', 'project'],
-  ['PcbBatch', 'pcbBatch'],
-  ['BomUpload', 'bomUpload'],
-  ['BomLineItem', 'bomLineItem'],
-  ['BuildRecord', 'buildRecord'],
-  ['BuildConsumptionItem', 'buildConsumptionItem'],
-] as const;
 
 function delegateOf(client: Tx, key: string): TableDelegate {
   return (client as unknown as Record<string, TableDelegate>)[key];
@@ -51,9 +37,6 @@ export async function restoreBackup(payload: unknown): Promise<RestoreBackupResu
   const parsed = backupPayloadSchema.safeParse(payload);
   if (!parsed.success) throw badRequest('Backup payload is invalid');
   const { tables } = parsed.data;
-  for (const [model] of TABLES) {
-    if (!Array.isArray(tables[model])) throw badRequest(`Backup is missing table ${model}`);
-  }
 
   const restored: Record<string, number> = {};
   await getDb().$transaction(
@@ -76,7 +59,14 @@ export async function restoreBackup(payload: unknown): Promise<RestoreBackupResu
           return out;
         });
         for (let i = 0; i < rows.length; i += 200) {
-          await delegateOf(tx, key).createMany({ data: rows.slice(i, i + 200) });
+          try {
+            await delegateOf(tx, key).createMany({ data: rows.slice(i, i + 200) });
+          } catch (error) {
+            if (error instanceof Prisma.PrismaClientValidationError) {
+              throw badRequest(`Invalid backup rows in ${model}`);
+            }
+            throw error;
+          }
         }
         restored[model] = rows.length;
       }
