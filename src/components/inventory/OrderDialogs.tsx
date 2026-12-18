@@ -149,7 +149,7 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
       }}
     >
       <Dialog.Trigger>
-        <Button size="2" variant="soft">
+        <Button size="2" variant="outline" color="gray">
           <UploadIcon />
           导入立创订单
         </Button>
@@ -243,7 +243,7 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
             <Text size="1" color="gray">
               修改运费或优惠后请重新点击“解析与摊销预览”核对单价。
             </Text>
-            <Button size="2" variant="soft" onClick={() => void submit(true)} disabled={loading || !fileData}>
+            <Button size="2" variant="outline" color="gray" onClick={() => void submit(true)} disabled={loading || !fileData}>
               {loading ? '解析中...' : '解析与摊销预览'}
             </Button>
           </Flex>
@@ -312,11 +312,11 @@ export function LcscImportDialog({ onImported }: { onImported: () => void }) {
 
           <Flex justify="end" gap="2" mt="2">
             <Dialog.Close>
-              <Button variant="soft" color="gray" size="2">
+              <Button variant="outline" color="gray" size="2">
                 取消
               </Button>
             </Dialog.Close>
-            <Button size="2" onClick={() => void submit(false)} disabled={loading || !preview}>
+            <Button size="2" highContrast onClick={() => void submit(false)} disabled={loading || !preview}>
               确认入库
             </Button>
           </Flex>
@@ -486,7 +486,7 @@ export function ManualOrderDialog({
       }}
     >
       <Dialog.Trigger>
-        <Button size="2" disabled={disabled}>
+        <Button size="2" highContrast disabled={disabled}>
           <PlusIcon />
           淘宝 / 手动入库
         </Button>
@@ -716,7 +716,7 @@ export function ManualOrderDialog({
               <Text size="2" color="gray">
                 货品小计：{formatMoney(subtotal, 3)}
               </Text>
-              <Badge size="2" variant="soft" color="blue">
+              <Badge size="2" variant="surface" color="gray" highContrast>
                 预计实付：{formatMoney(estimatedPaid, 3)}
               </Badge>
             </Flex>
@@ -731,11 +731,11 @@ export function ManualOrderDialog({
 
           <Flex justify="end" gap="2">
             <Dialog.Close>
-              <Button variant="soft" color="gray" size="2">
+              <Button variant="outline" color="gray" size="2">
                 取消
               </Button>
             </Dialog.Close>
-            <Button size="2" onClick={() => void handleSubmit()} disabled={submitting}>
+            <Button size="2" highContrast onClick={() => void handleSubmit()} disabled={submitting}>
               {submitting ? '入库中...' : '确认入库'}
             </Button>
           </Flex>

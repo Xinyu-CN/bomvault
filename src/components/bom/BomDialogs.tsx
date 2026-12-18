@@ -152,7 +152,7 @@ export function UploadBomDialog({
       }}
     >
       <Dialog.Trigger>
-        <Button size="2">
+        <Button size="2" highContrast>
           <UploadIcon />
           上传新 BOM
         </Button>
@@ -259,7 +259,7 @@ export function UploadBomDialog({
             <>
               <Separator size="4" />
               <Flex align="center" gap="3" wrap="wrap">
-                <Badge size="1" color="blue" variant="soft">
+                <Badge size="1" color="gray" variant="outline" highContrast>
                   识别格式：{preview.format}
                 </Badge>
                 <Text size="2" className="tabular-nums">
@@ -320,11 +320,11 @@ export function UploadBomDialog({
 
           <Flex justify="end" gap="2" mt="2">
             <Dialog.Close>
-              <Button variant="soft" color="gray" size="2">
+              <Button variant="outline" color="gray" size="2">
                 取消
               </Button>
             </Dialog.Close>
-            <Button size="2" onClick={() => void handleConfirm()} disabled={loading || !project || !preview?.lines.length}>
+            <Button size="2" highContrast onClick={() => void handleConfirm()} disabled={loading || !project || !preview?.lines.length}>
               {loading ? '导入中...' : '确认导入 BOM'}
             </Button>
           </Flex>
@@ -393,7 +393,7 @@ export function ShortageExportDialog({
       }}
     >
       <Dialog.Trigger>
-        <Button size="2" variant="soft">
+        <Button size="2" variant="outline" color="gray">
           <DownloadIcon />
           导出缺料采购 BOM
         </Button>
@@ -467,11 +467,11 @@ export function ShortageExportDialog({
 
           <Flex justify="end" gap="2" mt="2">
             <Dialog.Close>
-              <Button variant="soft" color="gray" size="2">
+              <Button variant="outline" color="gray" size="2">
                 取消
               </Button>
             </Dialog.Close>
-            <Button size="2" onClick={() => void handleExport()} disabled={exporting}>
+            <Button size="2" highContrast onClick={() => void handleExport()} disabled={exporting}>
               <DownloadIcon />
               {exporting ? '生成中...' : '下载立创配单 CSV'}
             </Button>
@@ -518,7 +518,7 @@ export function PickListDialog({
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger>
-        <Button size="2" variant="soft" color="gray" disabled={!pickList}>
+        <Button size="2" variant="outline" color="gray" disabled={!pickList}>
           导出本次焊接选型表
         </Button>
       </Dialog.Trigger>
@@ -559,7 +559,7 @@ export function PickListDialog({
                       <Flex align="center" gap="1">
                         <Code variant="ghost">{item.sku ?? '-'}</Code>
                         {item.isSubstitute ? (
-                          <Badge size="1" color="blue" variant="soft">
+                          <Badge size="1" color="gray" variant="outline" highContrast>
                             替代
                           </Badge>
                         ) : null}
@@ -594,10 +594,10 @@ export function PickListDialog({
         ) : null}
 
         <Flex justify="end" gap="2" mt="3">
-          <Button variant="soft" color="gray" size="2" onClick={() => setOpen(false)}>
+          <Button variant="outline" color="gray" size="2" onClick={() => setOpen(false)}>
             关闭
           </Button>
-          <Button size="2" onClick={handleDownloadCsv} disabled={!pickList}>
+          <Button size="2" highContrast onClick={handleDownloadCsv} disabled={!pickList}>
             <DownloadIcon />
             下载选型表 CSV
           </Button>
@@ -676,7 +676,7 @@ export function StartBuildFromBomDialog({
       }}
     >
       <Dialog.Trigger>
-        <Button size="2">
+        <Button size="2" highContrast>
           <PlayIcon />
           基于此选型发起焊接任务
         </Button>
@@ -751,12 +751,13 @@ export function StartBuildFromBomDialog({
 
           <Flex justify="end" gap="2" mt="2">
             <Dialog.Close>
-              <Button variant="soft" color="gray" size="2">
+              <Button variant="outline" color="gray" size="2">
                 取消
               </Button>
             </Dialog.Close>
             <Button
               size="2"
+              highContrast
               onClick={() => void handleStart()}
               disabled={submitting || availablePcbs.length === 0}
             >

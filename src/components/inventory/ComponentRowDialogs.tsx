@@ -150,10 +150,10 @@ export function EditComponentDialog({
           </Flex>
 
           <Flex justify="end" gap="2" mt="2">
-            <Button variant="soft" color="gray" size="2" onClick={onClose} disabled={saving}>
+            <Button variant="outline" color="gray" size="2" onClick={onClose} disabled={saving}>
               取消
             </Button>
-            <Button size="2" onClick={() => void handleSave()} disabled={saving}>
+            <Button size="2" highContrast onClick={() => void handleSave()} disabled={saving}>
               {saving ? '保存中...' : '保存'}
             </Button>
           </Flex>
@@ -279,10 +279,10 @@ export function AdjustStockDialog({
           </Flex>
 
           <Flex justify="end" gap="2" mt="2">
-            <Button variant="soft" color="gray" size="2" onClick={onClose} disabled={saving}>
+            <Button variant="outline" color="gray" size="2" onClick={onClose} disabled={saving}>
               取消
             </Button>
-            <Button size="2" onClick={() => void handleSubmit()} disabled={saving}>
+            <Button size="2" highContrast onClick={() => void handleSubmit()} disabled={saving}>
               {saving ? '提交中...' : '确认调整'}
             </Button>
           </Flex>

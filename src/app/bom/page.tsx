@@ -249,7 +249,7 @@ export default function BomPage() {
           {!(boardQty > 0) ? <Text color="red" size="2">核算板数必须为正整数</Text> : null}
           <Button
             size="2"
-            variant="soft"
+            variant="outline"
             color="gray"
             onClick={() => void loadBase(selectedBomId)}
             disabled={loadingList || loadingDetail || !!savingLineId}
@@ -308,7 +308,7 @@ export default function BomPage() {
                   <Text as="div" size="1" color="gray">
                     库存已满足
                   </Text>
-                  <Heading size="5" color="green" className="tabular-nums">
+                  <Heading size="5" className="tabular-nums">
                     {satisfiedCount}
                   </Heading>
                 </Box>
@@ -316,7 +316,7 @@ export default function BomPage() {
                   <Text as="div" size="1" color="gray">
                     使用相似料替代
                   </Text>
-                  <Heading size="5" color="blue" className="tabular-nums">
+                  <Heading size="5" className="tabular-nums">
                     {substituteCount}
                   </Heading>
                 </Box>
@@ -414,7 +414,12 @@ export default function BomPage() {
                         </Table.Cell>
                         <Table.Cell>
                           <Flex direction="column" gap="1" align="start">
-                            <Badge size="1" variant="soft" color={statusMeta.color}>
+                            <Badge
+                              size="1"
+                              variant={status === 'SIMILAR' ? 'outline' : 'soft'}
+                              color={statusMeta.color}
+                              highContrast={status === 'SIMILAR'}
+                            >
                               {statusMeta.label}
                             </Badge>
                             {m && m.shortageQty > 0 ? (
@@ -484,7 +489,7 @@ export default function BomPage() {
 
                             <Flex align="center" gap="2" wrap="wrap">
                               {m?.recommendedIsSubstitute && selectedComp ? (
-                                <Badge size="1" color="blue" variant="outline">
+                                <Badge size="1" color="gray" variant="outline" highContrast>
                                   已选替代料：{selectedComp.brand ?? '通用'} {selectedComp.sku}
                                 </Badge>
                               ) : null}

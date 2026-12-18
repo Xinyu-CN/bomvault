@@ -105,7 +105,7 @@ export function CreateBuildDialog({
       }}
     >
       <Dialog.Trigger>
-        <Button size="2">
+        <Button size="2" highContrast>
           <PlusIcon />
           新建焊接任务
         </Button>
@@ -214,12 +214,13 @@ export function CreateBuildDialog({
 
           <Flex justify="end" gap="2" mt="2">
             <Dialog.Close>
-              <Button variant="soft" color="gray" size="2">
+              <Button variant="outline" color="gray" size="2">
                 取消
               </Button>
             </Dialog.Close>
             <Button
               size="2"
+              highContrast
               onClick={() => void handleSubmit()}
               disabled={submitting || !pcb || !bom}
             >
@@ -286,7 +287,7 @@ export function SettleSuccessDialog({
       }}
     >
       <Dialog.Trigger>
-        <Button size="2" color="green" disabled={disabled}>
+        <Button size="2" highContrast disabled={disabled}>
           <CheckIcon />
           焊接成功（产出成品）
         </Button>
@@ -341,11 +342,11 @@ export function SettleSuccessDialog({
 
           <Flex justify="end" gap="2" mt="2">
             <Dialog.Close>
-              <Button variant="soft" color="gray" size="2">
+              <Button variant="outline" color="gray" size="2">
                 取消
               </Button>
             </Dialog.Close>
-            <Button size="2" color="green" onClick={() => void handleConfirm()} disabled={submitting}>
+            <Button size="2" highContrast onClick={() => void handleConfirm()} disabled={submitting}>
               {submitting ? '结算中...' : '确认产出成品'}
             </Button>
           </Flex>
@@ -432,7 +433,7 @@ export function SettleScrapDialog({
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !submitting && setOpen(next)}>
       <Dialog.Trigger>
-        <Button size="2" variant="soft" color="red" disabled={disabled}>
+        <Button size="2" variant="outline" color="red" disabled={disabled}>
           <Cross2Icon />
           焊接报废（连带报废 / 拆件回收）
         </Button>
@@ -486,6 +487,7 @@ export function SettleScrapDialog({
                       <Table.Row key={item.id}>
                         <Table.Cell>
                           <Checkbox
+                            highContrast
                             checked={inputQuantity(qty) > 0}
                             disabled={!item.actualQty}
                             onCheckedChange={(checked) => {
@@ -534,7 +536,7 @@ export function SettleScrapDialog({
               <Text size="2" color="gray">
                 总耗料：{formatMoney(grossBomCost, 4)}
               </Text>
-              <Text size="2" color="cyan">
+              <Text size="2" weight="medium">
                 拆件回收：-{formatMoney(salvagedValue, 4)}
               </Text>
               <Badge size="2" color="red" variant="soft">
@@ -552,7 +554,7 @@ export function SettleScrapDialog({
 
           <Flex justify="end" gap="2">
             <Dialog.Close>
-              <Button variant="soft" color="gray" size="2">
+              <Button variant="outline" color="gray" size="2">
                 取消
               </Button>
             </Dialog.Close>

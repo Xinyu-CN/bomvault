@@ -10,9 +10,11 @@ import {
   Code,
   Flex,
   Heading,
+  IconButton,
   Spinner,
   Table,
   Text,
+  Tooltip,
 } from '@radix-ui/themes';
 import { ExclamationTriangleIcon, ReloadIcon } from '@radix-ui/react-icons';
 import { apiFetch } from '@/components/api';
@@ -80,10 +82,18 @@ export default function PcbPage() {
         subtitle={`${projects.length} 个硬件项目 / ${batches.length} 批打板记录`}
         actions={
           <>
-            <Button size="2" variant="soft" color="gray" onClick={() => void loadAll()} disabled={loading}>
-              <ReloadIcon />
-              刷新
-            </Button>
+            <Tooltip content="刷新">
+              <IconButton
+                size="2"
+                variant="outline"
+                color="gray"
+                aria-label="刷新"
+                onClick={() => void loadAll()}
+                disabled={loading}
+              >
+                <ReloadIcon />
+              </IconButton>
+            </Tooltip>
             <CreateProjectDialog onCreated={handleCreated} />
             <CreatePcbBatchDialog projects={projects} onCreated={handleCreated} />
           </>
@@ -132,13 +142,13 @@ export default function PcbPage() {
                 <Box>
                   <Flex align="center" gap="2" wrap="wrap">
                     <Heading size="4">{project.name}</Heading>
-                    <Badge size="1" variant="soft" color="gray" className="tabular-nums">
+                    <Badge size="1" variant="surface" color="gray" className="tabular-nums">
                       {projectBatches.length} 批次
                     </Badge>
-                    <Badge size="1" variant="soft" color="blue" className="tabular-nums">
+                    <Badge size="1" variant="surface" color="gray" className="tabular-nums">
                       {project.bomCount} BOM
                     </Badge>
-                    <Badge size="1" variant="soft" color="gray" className="tabular-nums">
+                    <Badge size="1" variant="surface" color="gray" className="tabular-nums">
                       打板累计 {formatMoney(totalSpend)}
                     </Badge>
                   </Flex>
@@ -154,7 +164,7 @@ export default function PcbPage() {
                   defaultProjectId={project.id}
                   triggerLabel="入库新版本 PCB"
                   triggerSize="1"
-                  triggerVariant="soft"
+                  triggerVariant="outline"
                   onCreated={handleCreated}
                 />
               </Flex>
@@ -216,7 +226,7 @@ export default function PcbPage() {
                               {batch.totalQty}
                             </Table.Cell>
                             <Table.Cell align="right" className="tabular-nums">
-                              <Text weight="medium" color={batch.unassembledQty > 0 ? 'blue' : 'gray'}>
+                              <Text weight="medium" color={batch.unassembledQty > 0 ? undefined : 'gray'}>
                                 {batch.unassembledQty}
                               </Text>
                             </Table.Cell>
@@ -245,7 +255,7 @@ export default function PcbPage() {
                               <Flex justify="end" gap="1">
                                 <Button
                                   size="1"
-                                  variant="soft"
+                                  variant="outline"
                                   color="red"
                                   disabled={batch.unassembledQty <= 0}
                                   onClick={() => setScrapBatch(batch)}
@@ -254,7 +264,7 @@ export default function PcbPage() {
                                 </Button>
                                 <Button
                                   size="1"
-                                  variant="soft"
+                                  variant="outline"
                                   color="gray"
                                   onClick={() => setBuildsBatch(batch)}
                                 >

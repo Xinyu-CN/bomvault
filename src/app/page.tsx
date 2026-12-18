@@ -12,9 +12,11 @@ import {
   Flex,
   Grid,
   Heading,
+  IconButton,
   Spinner,
   Table,
   Text,
+  Tooltip,
 } from '@radix-ui/themes';
 import {
   ArrowRightIcon,
@@ -112,14 +114,22 @@ export default function DashboardPage() {
         subtitle={data ? `${data.year} 年度台账` : '库存与作业状态'}
         actions={
           <>
-            <Button size="2" variant="soft" color="gray" onClick={() => void load()} disabled={loading}>
-              <ReloadIcon />
-              刷新
-            </Button>
-            <Button asChild size="2" variant="soft">
+            <Tooltip content="刷新">
+              <IconButton
+                size="2"
+                variant="outline"
+                color="gray"
+                aria-label="刷新"
+                onClick={() => void load()}
+                disabled={loading}
+              >
+                <ReloadIcon />
+              </IconButton>
+            </Tooltip>
+            <Button asChild size="2" variant="outline" color="gray">
               <Link href="/inventory">入库采购单</Link>
             </Button>
-            <Button asChild size="2">
+            <Button asChild size="2" highContrast>
               <Link href="/bom">BOM 选型</Link>
             </Button>
           </>
@@ -193,12 +203,7 @@ export default function DashboardPage() {
                 <Text as="div" size="1" color="gray">
                   进行中焊接任务
                 </Text>
-                <Heading
-                  size="6"
-                  mt="1"
-                  color={data.inProgressBuilds.length > 0 ? 'blue' : undefined}
-                  className="tabular-nums"
-                >
+                <Heading size="6" mt="1" className="tabular-nums">
                   {data.inProgressBuilds.length}
                 </Heading>
                 <Text as="div" size="1" color="gray" mt="1">
@@ -225,7 +230,7 @@ export default function DashboardPage() {
                       <Text size="2" color="gray">
                         当前无进行中的焊接任务。
                       </Text>
-                      <Button asChild size="1" variant="soft">
+                      <Button asChild size="1" variant="outline" color="gray">
                         <Link href="/builds">新建任务</Link>
                       </Button>
                     </Flex>
@@ -263,7 +268,7 @@ export default function DashboardPage() {
                                   </Badge>
                                 </Table.Cell>
                                 <Table.Cell align="right">
-                                  <Button asChild size="1" variant="soft">
+                                  <Button asChild size="1" variant="outline" color="gray">
                                     <Link href={`/builds?buildId=${b.id}`}>配料核对</Link>
                                   </Button>
                                 </Table.Cell>
@@ -307,7 +312,7 @@ export default function DashboardPage() {
                           {data.recentOrders.map((order) => (
                             <Table.Row key={order.id}>
                               <Table.Cell>
-                                <Badge size="1" color={CHANNEL_COLORS[order.channel]} variant="soft">
+                                <Badge size="1" color={CHANNEL_COLORS[order.channel]} variant="outline">
                                   {CHANNEL_LABELS[order.channel]}
                                 </Badge>
                               </Table.Cell>
@@ -342,7 +347,8 @@ export default function DashboardPage() {
                   </Flex>
                   <Button
                     size="1"
-                    variant="soft"
+                    variant="outline"
+                    color="gray"
                     onClick={handleExportRestockCsv}
                     disabled={data.lowStock.length === 0}
                   >

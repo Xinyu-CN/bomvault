@@ -53,16 +53,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Theme appearance={appearance} accentColor="blue" grayColor="slate" radius="small" scaling="95%">
+    <Theme appearance={appearance} accentColor="gray" grayColor="gray" radius="small" scaling="95%">
       <Flex style={{ minHeight: '100vh', backgroundColor: 'var(--color-background)' }}>
         <Flex
           direction="column"
-          p="3"
+          px="3"
+          py="3"
           gap="3"
           style={{
-            width: 220,
+            width: 212,
             flexShrink: 0,
-            borderRight: '1px solid var(--gray-a5)',
+            borderRight: '1px solid var(--gray-a4)',
             backgroundColor: 'var(--gray-2)',
             position: 'sticky',
             top: 0,
@@ -70,8 +71,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             boxSizing: 'border-box',
           }}
         >
-          <Box px="2" py="1">
-            <Heading size="3" weight="bold">
+          <Box style={{ paddingInline: 10, paddingTop: 2, paddingBottom: 2 }}>
+            <Heading size="3" weight="bold" style={{ letterSpacing: '-0.02em' }}>
               BenchStock
             </Heading>
             <Text as="div" size="1" color="gray" mt="1">
@@ -92,9 +93,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                     key={item.href}
                     asChild
                     variant={active ? 'soft' : 'ghost'}
-                    color={active ? 'blue' : 'gray'}
+                    color="gray"
+                    highContrast={active}
                     size="2"
-                    style={{ justifyContent: 'flex-start', width: '100%' }}
+                    style={{
+                      justifyContent: 'flex-start',
+                      width: '100%',
+                      margin: 0,
+                      paddingInline: 10,
+                      height: 32,
+                      fontWeight: active ? 600 : 400,
+                    }}
                   >
                     <Link href={item.href}>
                       <Icon />
@@ -114,7 +123,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               color="gray"
               size="2"
               onClick={toggleAppearance}
-              style={{ justifyContent: 'flex-start', width: '100%' }}
+              style={{
+                justifyContent: 'flex-start',
+                width: '100%',
+                margin: 0,
+                paddingInline: 10,
+                height: 32,
+              }}
             >
               {appearance === 'light' ? <MoonIcon /> : <SunIcon />}
               {appearance === 'light' ? '深色模式' : '浅色模式'}

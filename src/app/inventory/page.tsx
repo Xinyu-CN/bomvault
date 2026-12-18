@@ -154,10 +154,18 @@ function InventoryContent() {
         subtitle={`${components.length} SKU / ${orders.length} 笔订单`}
         actions={
           <>
-            <Button size="2" variant="soft" color="gray" onClick={() => void loadAll()} disabled={loading}>
-              <ReloadIcon />
-              刷新
-            </Button>
+            <Tooltip content="刷新">
+              <IconButton
+                size="2"
+                variant="outline"
+                color="gray"
+                aria-label="刷新"
+                onClick={() => void loadAll()}
+                disabled={loading}
+              >
+                <ReloadIcon />
+              </IconButton>
+            </Tooltip>
             <LcscImportDialog onImported={() => void loadAll()} />
             <ManualOrderDialog disabled={loading || !!error} existingSkus={existingSkus} onCreated={() => void loadAll()} />
           </>
@@ -178,7 +186,7 @@ function InventoryContent() {
           value={activeTab}
           onValueChange={(v) => setActiveTab(v as 'components' | 'orders')}
         >
-          <Tabs.List>
+          <Tabs.List highContrast>
             <Tabs.Trigger value="components">元器件主档库 ({components.length})</Tabs.Trigger>
             <Tabs.Trigger value="orders">采购订单记录 ({orders.length})</Tabs.Trigger>
           </Tabs.List>
@@ -223,7 +231,7 @@ function InventoryContent() {
                 </Select.Root>
 
                 <Flex align="center" gap="2" px="2">
-                  <Switch size="1" checked={lowStockOnly} onCheckedChange={setLowStockOnly} />
+                  <Switch size="1" highContrast checked={lowStockOnly} onCheckedChange={setLowStockOnly} />
                   <Text size="2">仅看低库存</Text>
                 </Flex>
 
@@ -420,7 +428,7 @@ function InventoryContent() {
                       filteredOrders.map((order) => (
                         <Table.Row key={order.id}>
                           <Table.Cell>
-                            <Badge size="1" variant="soft" color={CHANNEL_COLORS[order.channel]}>
+                            <Badge size="1" variant="outline" color={CHANNEL_COLORS[order.channel]}>
                               {CHANNEL_LABELS[order.channel]}
                             </Badge>
                           </Table.Cell>
@@ -446,7 +454,7 @@ function InventoryContent() {
                           <Table.Cell align="right">
                             <Button
                               size="1"
-                              variant="soft"
+                              variant="outline"
                               color="gray"
                               onClick={() => setDetailOrder(order)}
                             >

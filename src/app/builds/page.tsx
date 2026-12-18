@@ -13,6 +13,7 @@ import {
   DataList,
   Flex,
   Heading,
+  IconButton,
   Progress,
   SegmentedControl,
   Select,
@@ -21,6 +22,7 @@ import {
   Table,
   Text,
   TextField,
+  Tooltip,
 } from '@radix-ui/themes';
 import { ExclamationTriangleIcon, ReloadIcon } from '@radix-ui/react-icons';
 import { inputQuantity } from '@/components/inputs';
@@ -217,16 +219,18 @@ function BuildsContent() {
         }
         actions={
           <>
-            <Button
-              size="2"
-              variant="soft"
-              color="gray"
-              onClick={() => void loadList(selectedBuildId)}
-              disabled={busy}
-            >
-              <ReloadIcon />
-              刷新
-            </Button>
+            <Tooltip content="刷新">
+              <IconButton
+                size="2"
+                variant="outline"
+                color="gray"
+                aria-label="刷新"
+                onClick={() => void loadList(selectedBuildId)}
+                disabled={busy}
+              >
+                <ReloadIcon />
+              </IconButton>
+            </Tooltip>
             <CreateBuildDialog
               projects={projects}
               pcbBatches={pcbBatches}
@@ -357,7 +361,7 @@ function BuildsContent() {
                       {progressPct}%
                     </Text>
                   </Flex>
-                  <Progress value={progressPct} size="2" />
+                  <Progress value={progressPct} size="2" color="gray" highContrast />
                 </Flex>
 
                 {!isEditable ? (
@@ -447,6 +451,7 @@ function BuildsContent() {
                             <Table.Row key={item.id}>
                               <Table.Cell>
                                 <Checkbox
+                                  highContrast
                                   checked={item.isPicked}
                                   disabled={!isEditable || busy}
                                   onCheckedChange={(checked) =>
@@ -456,6 +461,7 @@ function BuildsContent() {
                               </Table.Cell>
                               <Table.Cell>
                                 <Checkbox
+                                  highContrast
                                   checked={item.isSoldered}
                                   disabled={!isEditable || busy}
                                   onCheckedChange={(checked) =>
@@ -520,7 +526,7 @@ function BuildsContent() {
                               {buildDetail.status === 'COMPLETED_SCRAPPED' ? (
                                 <Table.Cell align="right" className="tabular-nums">
                                   {item.salvagedQty > 0 ? (
-                                    <Badge size="1" color="cyan" variant="soft">
+                                    <Badge size="1" color="gray" variant="outline" highContrast>
                                       +{item.salvagedQty}
                                     </Badge>
                                   ) : (

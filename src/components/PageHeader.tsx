@@ -16,9 +16,11 @@ export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
       justify="between"
       gap="3"
       px="4"
+      py="3"
+      wrap="wrap"
       style={{
-        minHeight: 50,
-        borderBottom: '1px solid var(--gray-a5)',
+        minHeight: 54,
+        borderBottom: '1px solid var(--gray-a4)',
         backgroundColor: 'var(--color-background)',
         position: 'sticky',
         top: 0,
@@ -26,11 +28,11 @@ export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
       }}
     >
       <Flex align="baseline" gap="3" wrap="wrap" style={{ minWidth: 0 }}>
-        <Heading size="4" weight="medium">
+        <Heading size="4" weight="medium" style={{ letterSpacing: '-0.015em', whiteSpace: 'nowrap' }}>
           {title}
         </Heading>
         {subtitle ? (
-          <Text size="1" color="gray">
+          <Text size="1" color="gray" style={{ whiteSpace: 'nowrap' }}>
             {subtitle}
           </Text>
         ) : null}

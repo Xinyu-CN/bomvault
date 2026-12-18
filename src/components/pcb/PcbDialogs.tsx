@@ -78,7 +78,7 @@ export function CreateProjectDialog({ onCreated }: { onCreated: () => void }) {
       }}
     >
       <Dialog.Trigger>
-        <Button size="2" variant="soft">
+        <Button size="2" variant="outline" color="gray">
           <PlusIcon />
           新建项目
         </Button>
@@ -118,11 +118,11 @@ export function CreateProjectDialog({ onCreated }: { onCreated: () => void }) {
           </Flex>
           <Flex justify="end" gap="2" mt="2">
             <Dialog.Close>
-              <Button variant="soft" color="gray" size="2">
+              <Button variant="outline" color="gray" size="2">
                 取消
               </Button>
             </Dialog.Close>
-            <Button size="2" onClick={() => void handleSubmit()} disabled={submitting}>
+            <Button size="2" highContrast onClick={() => void handleSubmit()} disabled={submitting}>
               {submitting ? '创建中...' : '确认创建'}
             </Button>
           </Flex>
@@ -144,7 +144,7 @@ export function CreatePcbBatchDialog({
   defaultProjectId?: string;
   triggerLabel?: string;
   triggerSize?: '1' | '2';
-  triggerVariant?: 'solid' | 'soft';
+  triggerVariant?: 'solid' | 'soft' | 'outline';
   onCreated: (warnings?: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -279,7 +279,13 @@ export function CreatePcbBatchDialog({
       setOpen(next);
     }}>
       <Dialog.Trigger>
-        <Button size={triggerSize} variant={triggerVariant} disabled={projects.length === 0}>
+        <Button
+          size={triggerSize}
+          variant={triggerVariant}
+          color={triggerVariant === 'solid' ? undefined : 'gray'}
+          highContrast={triggerVariant === 'solid'}
+          disabled={projects.length === 0}
+        >
           <PlusIcon />
           {triggerLabel}
         </Button>
@@ -307,7 +313,7 @@ export function CreatePcbBatchDialog({
             setJlcFile(null);
             setMode(v as 'manual' | 'jlc');
           }}>
-            <Tabs.List>
+            <Tabs.List highContrast>
               <Tabs.Trigger value="manual">手动录入规格</Tabs.Trigger>
               <Tabs.Trigger value="jlc">嘉立创订单文件导入</Tabs.Trigger>
             </Tabs.List>
@@ -542,11 +548,11 @@ export function CreatePcbBatchDialog({
 
           <Flex justify="end" gap="2" mt="2">
             <Dialog.Close>
-              <Button variant="soft" color="gray" size="2">
+              <Button variant="outline" color="gray" size="2">
                 取消
               </Button>
             </Dialog.Close>
-            <Button size="2" onClick={() => void handleSubmit()} disabled={submitting}>
+            <Button size="2" highContrast onClick={() => void handleSubmit()} disabled={submitting}>
               {mode === 'jlc' ? <UploadIcon /> : <PlusIcon />}
               {submitting ? '入库中...' : '确认入库'}
             </Button>
@@ -713,7 +719,7 @@ export function RelatedBuildsDialog({
                       {b.settledTotalCost !== null ? formatMoney(b.settledTotalCost) : '-'}
                     </Table.Cell>
                     <Table.Cell align="right">
-                      <Button asChild size="1" variant="soft">
+                      <Button asChild size="1" variant="outline" color="gray">
                         <Link href={`/builds?buildId=${b.id}`}>查看</Link>
                       </Button>
                     </Table.Cell>

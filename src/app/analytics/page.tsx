@@ -11,10 +11,12 @@ import {
   Flex,
   Grid,
   Heading,
+  IconButton,
   Select,
   Spinner,
   Table,
   Text,
+  Tooltip,
 } from '@radix-ui/themes';
 import { ExclamationTriangleIcon, ReloadIcon } from '@radix-ui/react-icons';
 import {
@@ -56,10 +58,10 @@ interface ProjectCostRow {
 }
 
 const CHANNEL_CHART_COLORS: Record<string, string> = {
-  LCSC: 'var(--accent-9)',
-  JLC_PCB: 'var(--amber-9)',
-  TAOBAO: 'var(--cyan-9)',
-  OTHER: 'var(--slate-9)',
+  LCSC: 'var(--gray-12)',
+  JLC_PCB: 'var(--gray-10)',
+  TAOBAO: 'var(--gray-8)',
+  OTHER: 'var(--gray-6)',
 };
 
 const TOOLTIP_STYLE = {
@@ -128,7 +130,7 @@ export default function AnalyticsPage() {
         key: c.key,
         label,
         amount: c.amount,
-        color: CHANNEL_CHART_COLORS[c.key] ?? 'var(--slate-9)',
+        color: CHANNEL_CHART_COLORS[c.key] ?? 'var(--gray-8)',
       });
     }
     if (analytics.pcbSpend > 0) {
@@ -235,10 +237,18 @@ export default function AnalyticsPage() {
                 ))}
               </Select.Content>
             </Select.Root>
-            <Button size="2" variant="soft" color="gray" onClick={() => void load(year)} disabled={loading}>
-              <ReloadIcon />
-              刷新
-            </Button>
+            <Tooltip content="刷新">
+              <IconButton
+                size="2"
+                variant="outline"
+                color="gray"
+                aria-label="刷新"
+                onClick={() => void load(year)}
+                disabled={loading}
+              >
+                <ReloadIcon />
+              </IconButton>
+            </Tooltip>
           </>
         }
       />
@@ -349,8 +359,8 @@ export default function AnalyticsPage() {
                         formatter={(value) => formatMoney(Number(value ?? 0))}
                       />
                       <Legend wrapperStyle={{ fontSize: 12, color: 'var(--gray-11)' }} />
-                      <Bar dataKey="元器件" stackId="spend" fill="var(--accent-9)" radius={[0, 0, 0, 0]} />
-                      <Bar dataKey="PCB打板" stackId="spend" fill="var(--amber-9)" radius={[2, 2, 0, 0]} />
+                      <Bar dataKey="元器件" stackId="spend" fill="var(--gray-12)" radius={[0, 0, 0, 0]} />
+                      <Bar dataKey="PCB打板" stackId="spend" fill="var(--gray-8)" radius={[2, 2, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </Box>

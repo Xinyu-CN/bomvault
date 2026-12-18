@@ -35,29 +35,29 @@ export const CHANNEL_LABELS: Record<OrderChannel, string> = {
 };
 
 export const CHANNEL_COLORS: Record<OrderChannel, RadixColor> = {
-  LCSC: 'blue',
-  TAOBAO: 'orange',
+  LCSC: 'gray',
+  TAOBAO: 'gray',
   OTHER: 'gray',
 };
 
 export const MATCH_STATUS_META: Record<BomMatchStatus, { label: string; color: RadixColor }> = {
   EXACT: { label: '精确命中', color: 'green' },
-  SIMILAR: { label: '相似替代', color: 'blue' },
+  SIMILAR: { label: '相似替代', color: 'gray' },
   SHORTAGE: { label: '库存不足', color: 'amber' },
   UNMATCHED: { label: '缺料', color: 'red' },
 };
 
 export const BUILD_STATUS_META: Record<BuildStatus, { label: string; color: RadixColor }> = {
-  IN_PROGRESS: { label: '进行中', color: 'blue' },
+  IN_PROGRESS: { label: '进行中', color: 'gray' },
   COMPLETED_SUCCESS: { label: '已完成(成品)', color: 'green' },
   COMPLETED_SCRAPPED: { label: '已报废', color: 'red' },
 };
 
 export const TX_TYPE_META: Record<InventoryTxType, { label: string; color: RadixColor }> = {
   PURCHASE_IN: { label: '采购入库', color: 'green' },
-  BUILD_CONSUME: { label: '焊接消耗', color: 'blue' },
+  BUILD_CONSUME: { label: '焊接消耗', color: 'gray' },
   BUILD_SCRAP: { label: '焊接报废', color: 'red' },
-  SALVAGE_RETURN: { label: '拆件回收', color: 'cyan' },
+  SALVAGE_RETURN: { label: '拆件回收', color: 'gray' },
   MANUAL_ADJUST: { label: '盘点调整', color: 'amber' },
 };
 

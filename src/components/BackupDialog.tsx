@@ -113,7 +113,13 @@ export function BackupDialog() {
             variant="ghost"
             color="gray"
             size="2"
-            style={{ justifyContent: 'flex-start', width: '100%' }}
+            style={{
+              justifyContent: 'flex-start',
+              width: '100%',
+              margin: 0,
+              paddingInline: 10,
+              height: 32,
+            }}
           >
             <DownloadIcon />
             数据备份 / 恢复
