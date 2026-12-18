@@ -1,4 +1,4 @@
-# BenchStock 工程约束
+# BomVault 工程约束
 
 个人硬件爱好者 BOM、元器件与 PCB 管理系统。
 

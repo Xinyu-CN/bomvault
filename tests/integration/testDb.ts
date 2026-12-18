@@ -9,7 +9,7 @@ import { resetDbClient } from '@/server/db';
 export function useTestDb() {
   let dir: string | undefined;
   beforeAll(() => {
-    dir = mkdtempSync(join(tmpdir(), 'benchstock-'));
+    dir = mkdtempSync(join(tmpdir(), 'bomvault-'));
     vi.stubEnv('DATABASE_URL', `file:${join(dir, 'test.db')}`);
     const root = resolve(__dirname, '../..');
     execFileSync(join(root, 'node_modules/.bin/prisma'), ['db', 'push', '--skip-generate'], {

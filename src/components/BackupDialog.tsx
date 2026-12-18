@@ -35,8 +35,8 @@ export function BackupDialog() {
     try {
       const text = await fetchAttachment('/api/backup', 'application/json');
       const stamp = new Date().toISOString().slice(0, 10);
-      downloadTextFile(text, `benchstock-backup-${stamp}.json`, 'application/json;charset=utf-8');
-      setStatusMessage(`已导出备份文件 benchstock-backup-${stamp}.json`);
+      downloadTextFile(text, `bomvault-backup-${stamp}.json`, 'application/json;charset=utf-8');
+      setStatusMessage(`已导出备份文件 bomvault-backup-${stamp}.json`);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '导出失败');
     } finally {

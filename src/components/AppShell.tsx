@@ -31,7 +31,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem('benchstock-appearance');
+      const saved = window.localStorage.getItem('bomvault-appearance');
       if (saved === 'dark' || saved === 'light') {
         setAppearance(saved);
       }
@@ -44,7 +44,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     setAppearance((prev) => {
       const next = prev === 'light' ? 'dark' : 'light';
       try {
-        window.localStorage.setItem('benchstock-appearance', next);
+        window.localStorage.setItem('bomvault-appearance', next);
       } catch {
         // Ignore storage errors.
       }
@@ -73,7 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <Box style={{ paddingInline: 10, paddingTop: 2, paddingBottom: 2 }}>
             <Heading size="3" weight="bold" style={{ letterSpacing: '-0.02em' }}>
-              BenchStock
+              BomVault
             </Heading>
             <Text as="div" size="1" color="gray" mt="1">
               BOM / 库存 / PCB 台账

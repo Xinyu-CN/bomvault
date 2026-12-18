@@ -10,7 +10,7 @@ export async function GET() {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="benchstock-backup.json"',
+        'Content-Disposition': 'attachment; filename="bomvault-backup.json"',
       },
     });
   });

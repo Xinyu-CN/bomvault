@@ -104,7 +104,7 @@ export default function DashboardPage() {
       ].join(','),
     );
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadTextFile(`${header}\r\n${rows.join('\r\n')}\r\n`, `benchstock-restock-${stamp}.csv`);
+    downloadTextFile(`${header}\r\n${rows.join('\r\n')}\r\n`, `bomvault-restock-${stamp}.csv`);
   }
 
   return (
