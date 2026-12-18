@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { normalizeDielectric, normalizeFootprint } from '@/lib/parsers/components';
 import type {
   AdjustStockRequest,
   AdjustStockResult,
@@ -49,13 +50,22 @@ export async function getComponentById(id: string): Promise<ComponentDto> {
   return toComponentDto(row);
 }
 
-export async function updateComponent(id: string, input: UpdateComponentRequest): Promise<ComponentDto> {
+function buildComponentUpdateData(input: UpdateComponentRequest): Prisma.ComponentUpdateInput {
   const data: Prisma.ComponentUpdateInput = {};
   if (input.name !== undefined) data.name = input.name;
   if (input.brand !== undefined) data.brand = input.brand || null;
+  if (input.footprint !== undefined) data.footprint = normalizeFootprint(input.footprint);
+  if (input.tolerancePct !== undefined) data.tolerancePct = input.tolerancePct;
+  if (input.voltageRatingV !== undefined) data.voltageRatingV = input.voltageRatingV;
+  if (input.dielectric !== undefined) data.dielectric = normalizeDielectric(input.dielectric);
   if (input.storageLocation !== undefined) data.storageLocation = input.storageLocation || null;
   if (input.minStockAlert !== undefined) data.minStockAlert = input.minStockAlert;
   if (input.notes !== undefined) data.notes = input.notes || null;
+  return data;
+}
+
+export async function updateComponent(id: string, input: UpdateComponentRequest): Promise<ComponentDto> {
+  const data = buildComponentUpdateData(input);
   const db = getDb();
   const exists = await db.component.findUnique({ where: { id }, select: { id: true } });
   if (!exists) throw notFound('Component not found');
@@ -73,12 +83,7 @@ export async function bulkUpdateComponents(
   const results: ComponentDto[] = [];
   await db.$transaction(async (tx) => {
     for (const { id, ...rest } of updates) {
-      const data: Prisma.ComponentUpdateInput = {};
-      if (rest.name !== undefined) data.name = rest.name;
-      if (rest.brand !== undefined) data.brand = rest.brand || null;
-      if (rest.storageLocation !== undefined) data.storageLocation = rest.storageLocation || null;
-      if (rest.minStockAlert !== undefined) data.minStockAlert = rest.minStockAlert;
-      if (rest.notes !== undefined) data.notes = rest.notes || null;
+      const data = buildComponentUpdateData(rest);
       results.push(toComponentDto(await tx.component.update({ where: { id }, data })));
     }
   });

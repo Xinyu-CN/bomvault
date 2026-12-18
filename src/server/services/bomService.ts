@@ -5,23 +5,24 @@ import {
   matchBomLines,
   serializeLcscShortageCsv,
 } from '@/lib/matcher';
-import { inferComponentCategory, parseBomFile } from '@/lib/parsers';
+import { inferComponentCategory, normalizePassiveSpec, parseBomFile } from '@/lib/parsers';
 import type {
   BomLineMatchResult,
   MatcherBomLineInput,
   PickListResult,
 } from '@/types/contracts';
-import type {
-  BomExportQuery,
-  BomLineMatchDto,
-  BomMatchStatus,
-  BomSourceFormat,
-  BomUploadDto,
-  MatchBomResult,
-  MatchCandidateDto,
-  UpdateSelectionsRequest,
-  UploadBomRequest,
-  UploadBomResult,
+import {
+  PASSIVE_CATEGORIES,
+  type BomExportQuery,
+  type BomLineMatchDto,
+  type BomMatchStatus,
+  type BomSourceFormat,
+  type BomUploadDto,
+  type MatchBomResult,
+  type MatchCandidateDto,
+  type UpdateSelectionsRequest,
+  type UploadBomRequest,
+  type UploadBomResult,
 } from '@/types/domain';
 import { getDb, type Db, type Tx } from '../db';
 import { badRequest, decodeContent, notFound } from '../http';
@@ -30,6 +31,8 @@ import { splitDesignators, toBomDto, toMatcherRecord } from '../mappers';
 const bomInclude = { project: true, items: true } as const;
 
 function toMatcherLine(item: BomLineItem): MatcherBomLineInput {
+  const isPassive = PASSIVE_CATEGORIES.includes(item.category);
+  const specText = [item.rawValue, item.rawDescription ?? ''].filter(Boolean).join(' ');
   return {
     id: item.id,
     designators: splitDesignators(item.designators),
@@ -39,6 +42,9 @@ function toMatcherLine(item: BomLineItem): MatcherBomLineInput {
     rawLcscPart: item.rawLcscPart,
     category: item.category,
     selectedComponentId: item.selectedComponentId,
+    requiredSpec: isPassive
+      ? normalizePassiveSpec(specText, item.category, item.rawFootprint)
+      : null,
   };
 }
 

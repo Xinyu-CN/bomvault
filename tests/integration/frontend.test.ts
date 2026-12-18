@@ -9,6 +9,7 @@ import { GET as getBuild } from '@/app/api/builds/[id]/route';
 import { POST as build } from '@/app/api/builds/route';
 import { POST as settle } from '@/app/api/builds/[id]/settle/route';
 import { GET as components } from '@/app/api/components/route';
+import { PATCH as patchComponent } from '@/app/api/components/[id]/route';
 import { GET as transactions } from '@/app/api/components/[id]/transactions/route';
 import { POST as createOrder } from '@/app/api/orders/route';
 import { POST as importOrder } from '@/app/api/orders/import-jlc/route';
@@ -205,6 +206,84 @@ describe('frontend requests and route handlers', () => {
     expect(backupPayloadSchema.safeParse(payload).success).toBe(true);
     expect(backupPayloadSchema.safeParse({ ...payload, exportedAt: null }).success).toBe(false);
     expect(backupPayloadSchema.safeParse({ ...payload, tables: { Project: [] } }).success).toBe(false);
+  });
+
+  it('enforces voltage and tolerance from BOM description and allows updating passive specs', async () => {
+    const project = await getDb().project.create({ data: { name: 'SpecGate' } });
+    const lowV = await getDb().component.create({
+      data: {
+        sku: 'CAP-16V',
+        name: '100nF 16V X7R',
+        category: 'CAP',
+        footprint: '0402',
+        primaryValue: 100000,
+        unit: 'PF',
+        voltageRatingV: 16,
+        tolerancePct: 10,
+        dielectric: 'X7R',
+        stockQty: 100,
+        avgUnitCost: 0.01,
+      },
+    });
+    const highV = await getDb().component.create({
+      data: {
+        sku: 'CAP-50V',
+        name: '100nF 50V X7R',
+        category: 'CAP',
+        footprint: '0402',
+        primaryValue: 100000,
+        unit: 'PF',
+        voltageRatingV: 10,
+        tolerancePct: 20,
+        dielectric: 'X5R',
+        stockQty: 50,
+        avgUnitCost: 0.02,
+      },
+    });
+
+    const patchRes = await patchComponent(
+      new Request(origin + `/api/components/${highV.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          footprint: 'C0402',
+          voltageRatingV: 50,
+          tolerancePct: 10,
+          dielectric: 'X7R',
+        }),
+      }),
+      context(highV.id),
+    );
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()).data as ComponentDto;
+    expect(patched.footprint).toBe('0402');
+    expect(patched.voltageRatingV).toBe(50);
+    expect(patched.tolerancePct).toBe(10);
+    expect(patched.dielectric).toBe('X7R');
+
+    const bomRes = await upload(
+      post('/api/boms', {
+        projectId: project.id,
+        name: 'HighVoltageCapBOM',
+        lines: [
+          {
+            designators: ['C1'],
+            rawValue: '100nF',
+            rawDescription: '50V ±10% X7R 0402',
+            rawFootprint: '0402',
+            category: 'CAP',
+          },
+        ],
+      }),
+    );
+    expect(bomRes.status).toBe(201);
+    const bomId = (await bomRes.json()).data.bom.id as string;
+
+    const matchRes = await match(post(`/api/boms/${bomId}/match`, { boardQty: 1 }), context(bomId));
+    expect(matchRes.status).toBe(200);
+    const lineMatch = (await matchRes.json()).data.lines[0];
+    expect(lineMatch.recommendedComponentId).toBe(highV.id);
+    expect(lineMatch.candidates.map((c: { componentId: string }) => c.componentId)).not.toContain(lowV.id);
   });
 });
 

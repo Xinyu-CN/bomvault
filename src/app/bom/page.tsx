@@ -36,6 +36,10 @@ import {
   MATCH_STATUS_META,
 } from '@/components/format';
 import { PageHeader } from '@/components/PageHeader';
+import {
+  evaluatePassiveSelection,
+  type PassiveSpecCheckResult,
+} from '@/components/passiveSpec';
 import type { PickListResult } from '@/types/contracts';
 import type {
   BomLineMatchDto,
@@ -182,6 +186,21 @@ export default function BomPage() {
   const shortageCount = lines.filter((line) => line.shortageQty > 0).length;
   const satisfiedCount = totalLines - shortageCount;
 
+  const specCheckByLineId = useMemo(() => {
+    const map = new Map<string, PassiveSpecCheckResult>();
+    for (const line of bomDetail?.items ?? []) {
+      const m = matchByLineId.get(line.id);
+      const selectedId = line.selectedComponentId ?? m?.recommendedComponentId;
+      const selectedComp = selectedId ? inventoryById.get(selectedId) : undefined;
+      map.set(line.id, evaluatePassiveSelection(line, selectedComp));
+    }
+    return map;
+  }, [bomDetail, matchByLineId, inventoryById]);
+
+  const specChecks = Array.from(specCheckByLineId.values());
+  const specErrorCount = specChecks.filter((c) => c.hasError).length;
+  const specWarnCount = specChecks.filter((c) => !c.hasError && c.hasWarning).length;
+
   return (
     <Flex direction="column" style={{ flex: 1, minWidth: 0 }}>
       <PageHeader
@@ -295,7 +314,7 @@ export default function BomPage() {
         {bomDetail ? (
           <>
             <Card size="2">
-              <Grid columns={{ initial: '2', sm: '3', md: '5' }} gap="3">
+              <Grid columns={{ initial: '2', sm: '3', md: '6' }} gap="3">
                 <Box>
                   <Text as="div" size="1" color="gray">
                     总行项数
@@ -334,6 +353,22 @@ export default function BomPage() {
                 </Box>
                 <Box>
                   <Text as="div" size="1" color="gray">
+                    电气参数核验
+                  </Text>
+                  <Heading
+                    size="5"
+                    color={specErrorCount > 0 ? 'red' : specWarnCount > 0 ? 'amber' : undefined}
+                    className="tabular-nums"
+                  >
+                    {specErrorCount > 0
+                      ? `${specErrorCount} 冲突`
+                      : specWarnCount > 0
+                        ? `${specWarnCount} 待核对`
+                        : '全部合规'}
+                  </Heading>
+                </Box>
+                <Box>
+                  <Text as="div" size="1" color="gray">
                     预估单板 BOM 成本
                   </Text>
                   <Heading size="5" className="tabular-nums">
@@ -342,6 +377,17 @@ export default function BomPage() {
                 </Box>
               </Grid>
             </Card>
+
+            {specErrorCount > 0 ? (
+              <Callout.Root color="red" size="1">
+                <Callout.Icon>
+                  <ExclamationTriangleIcon />
+                </Callout.Icon>
+                <Callout.Text>
+                  当前选型存在 {specErrorCount} 项阻容感电气参数冲突（耐压不足、精度偏低、介质或封装不符），请先核对修正后再发起焊接任务。
+                </Callout.Text>
+              </Callout.Root>
+            ) : null}
 
             <Box style={{ overflowX: 'auto' }}>
               <Table.Root variant="surface" size="1">
@@ -380,6 +426,8 @@ export default function BomPage() {
                     const selectValue = line.selectedComponentId && (selectedComp || candidateIds.has(line.selectedComponentId))
                       ? line.selectedComponentId : CLEAR_VALUE;
                     const requiredQty = line.qtyPerBoard * boardQty;
+                    const specCheck = specCheckByLineId.get(line.id);
+                    const req = specCheck?.required;
 
                     return (
                       <Table.Row key={line.id}>
@@ -401,7 +449,7 @@ export default function BomPage() {
                           <Text as="div" size="2" weight="medium">
                             {line.rawValue}
                           </Text>
-                          <Flex gap="2" align="center" wrap="wrap" mt="1">
+                          <Flex gap="1" align="center" wrap="wrap" mt="1">
                             <Code size="1" variant="ghost">
                               {line.rawFootprint ?? '-'}
                             </Code>
@@ -409,6 +457,21 @@ export default function BomPage() {
                               <Code size="1" variant="soft" color="gray">
                                 {line.rawLcscPart}
                               </Code>
+                            ) : null}
+                            {req?.voltageRatingV !== null && req?.voltageRatingV !== undefined ? (
+                              <Badge size="1" variant="surface" color="gray">
+                                耐压 ≥{req.voltageRatingV}V
+                              </Badge>
+                            ) : null}
+                            {req?.tolerancePct !== null && req?.tolerancePct !== undefined ? (
+                              <Badge size="1" variant="surface" color="gray">
+                                精度 ≤±{req.tolerancePct}%
+                              </Badge>
+                            ) : null}
+                            {req?.dielectric ? (
+                              <Badge size="1" variant="surface" color="gray">
+                                介质 {req.dielectric}
+                              </Badge>
                             ) : null}
                           </Flex>
                         </Table.Cell>
@@ -466,14 +529,20 @@ export default function BomPage() {
                                   <>
                                     {(m?.candidates.length ?? 0) > 0 ? <Select.Separator /> : null}
                                     <Select.Group>
-                                      <Select.Label>同分类其他库存物料</Select.Label>
-                                      {fallbackSameCategory.map((c) => (
-                                        <Select.Item key={c.id} value={c.id}>
-                                          {c.brand ?? '通用'} · {c.sku} · {c.name} · 余量{' '}
-                                          {c.stockQty} · {c.storageLocation ?? '无库位'} ·{' '}
-                                          {formatUnitCost(c.avgUnitCost)}
-                                        </Select.Item>
-                                      ))}
+                                      <Select.Label>同分类其他库存物料（人工指定，请核对耐压/精度/封装）</Select.Label>
+                                      {fallbackSameCategory.map((c) => {
+                                        const check = evaluatePassiveSelection(line, c);
+                                        const spec = formatComponentSpecSummary(c);
+                                        const riskPrefix = check.shortTag ? `[${check.shortTag}] ` : '';
+                                        return (
+                                          <Select.Item key={c.id} value={c.id}>
+                                            {riskPrefix}
+                                            {c.brand ?? '通用'} · {c.sku} · {spec} · {c.footprint ?? '-'} · 余量{' '}
+                                            {c.stockQty} · {c.storageLocation ?? '无库位'} ·{' '}
+                                            {formatUnitCost(c.avgUnitCost)}
+                                          </Select.Item>
+                                        );
+                                      })}
                                     </Select.Group>
                                   </>
                                 ) : null}
@@ -487,18 +556,39 @@ export default function BomPage() {
                               </Select.Content>
                             </Select.Root>
 
-                            <Flex align="center" gap="2" wrap="wrap">
+                            <Flex align="center" gap="1" wrap="wrap">
                               {m?.recommendedIsSubstitute && selectedComp ? (
                                 <Badge size="1" color="gray" variant="outline" highContrast>
                                   已选替代料：{selectedComp.brand ?? '通用'} {selectedComp.sku}
                                 </Badge>
                               ) : null}
+                              {specCheck?.isPassive && selectedComp ? (
+                                <Badge size="1" color="gray" variant="surface">
+                                  实测：{formatComponentSpecSummary(selectedComp)}
+                                  {selectedComp.footprint ? ` · ${selectedComp.footprint}` : ''}
+                                </Badge>
+                              ) : null}
                               {(m?.candidates.length ?? 0) > 1 ? (
                                 <Text size="1" color="gray" className="tabular-nums">
-                                  共 {m!.candidates.length} 个匹配候选可切换
+                                  共 {m!.candidates.length} 个合规候选
                                 </Text>
                               ) : null}
                             </Flex>
+
+                            {specCheck && specCheck.issues.length > 0 ? (
+                              <Flex direction="column" gap="1" align="start">
+                                {specCheck.issues.map((issue, idx) => (
+                                  <Badge
+                                    key={`${issue.code}-${idx}`}
+                                    size="1"
+                                    variant="soft"
+                                    color={issue.level === 'error' ? 'red' : 'amber'}
+                                  >
+                                    {issue.label}
+                                  </Badge>
+                                ))}
+                              </Flex>
+                            ) : null}
                           </Flex>
                         </Table.Cell>
                         <Table.Cell style={{ whiteSpace: 'nowrap' }}>

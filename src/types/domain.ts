@@ -99,6 +99,10 @@ export interface ComponentListQuery {
 export interface UpdateComponentRequest {
   name?: string;
   brand?: string | null;
+  footprint?: string | null;
+  tolerancePct?: number | null;
+  voltageRatingV?: number | null;
+  dielectric?: string | null;
   storageLocation?: string | null;
   minStockAlert?: number;
   notes?: string | null;

@@ -9,13 +9,14 @@ import {
   Code,
   Dialog,
   Flex,
+  Grid,
   Spinner,
   Table,
   Text,
   TextField,
 } from '@radix-ui/themes';
 import { ExclamationTriangleIcon } from '@radix-ui/react-icons';
-import { inputQuantity } from '@/components/inputs';
+import { inputNumber, inputQuantity } from '@/components/inputs';
 import { apiFetch } from '@/components/api';
 import {
   formatDateTime,
@@ -23,11 +24,12 @@ import {
   formatUnitCost,
   TX_TYPE_META,
 } from '@/components/format';
-import type {
-  AdjustStockResult,
-  ComponentDto,
-  InventoryTransactionDto,
-  PurchaseOrderDto,
+import {
+  PASSIVE_CATEGORIES,
+  type AdjustStockResult,
+  type ComponentDto,
+  type InventoryTransactionDto,
+  type PurchaseOrderDto,
 } from '@/types/domain';
 
 export function EditComponentDialog({
@@ -41,6 +43,10 @@ export function EditComponentDialog({
 }) {
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
+  const [footprint, setFootprint] = useState('');
+  const [tolerancePct, setTolerancePct] = useState('');
+  const [voltageRatingV, setVoltageRatingV] = useState('');
+  const [dielectric, setDielectric] = useState('');
   const [storageLocation, setStorageLocation] = useState('');
   const [minStockAlert, setMinStockAlert] = useState('0');
   const [notes, setNotes] = useState('');
@@ -51,17 +57,43 @@ export function EditComponentDialog({
     if (!component) return;
     setName(component.name);
     setBrand(component.brand ?? '');
+    setFootprint(component.footprint ?? '');
+    setTolerancePct(component.tolerancePct !== null ? String(component.tolerancePct) : '');
+    setVoltageRatingV(component.voltageRatingV !== null ? String(component.voltageRatingV) : '');
+    setDielectric(component.dielectric ?? '');
     setStorageLocation(component.storageLocation ?? '');
     setMinStockAlert(String(component.minStockAlert));
     setNotes(component.notes ?? '');
     setError(null);
   }, [component]);
 
+  const isPassive = component ? PASSIVE_CATEGORIES.includes(component.category) : false;
+
   async function handleSave() {
     if (!component) return;
     const threshold = inputQuantity(minStockAlert);
     if (!name.trim()) return setError('请填写元器件名称');
     if (Number.isNaN(threshold)) return setError('预警阈值必须为非负整数');
+
+    let parsedTolerance: number | null | undefined;
+    let parsedVoltage: number | null | undefined;
+    if (isPassive) {
+      if (tolerancePct.trim() === '') {
+        parsedTolerance = null;
+      } else {
+        const v = inputNumber(tolerancePct);
+        if (!(v > 0) || v > 100) return setError('精度必须为 0 到 100 之间的正数');
+        parsedTolerance = v;
+      }
+      if (voltageRatingV.trim() === '') {
+        parsedVoltage = null;
+      } else {
+        const v = inputNumber(voltageRatingV);
+        if (!(v > 0) || v > 100000) return setError('耐压必须为正数 (V)');
+        parsedVoltage = v;
+      }
+    }
+
     setSaving(true);
     setError(null);
     try {
@@ -71,6 +103,14 @@ export function EditComponentDialog({
         body: JSON.stringify({
           name: name.trim(),
           brand: brand.trim() || null,
+          footprint: footprint.trim() || null,
+          ...(isPassive
+            ? {
+                tolerancePct: parsedTolerance,
+                voltageRatingV: parsedVoltage,
+                dielectric: dielectric.trim() || null,
+              }
+            : {}),
           storageLocation: storageLocation.trim() || null,
           minStockAlert: threshold,
           notes: notes.trim() || null,
@@ -111,12 +151,68 @@ export function EditComponentDialog({
             </Text>
             <TextField.Root size="2" value={name} onChange={(e) => setName(e.target.value)} />
           </Flex>
-          <Flex direction="column" gap="1">
-            <Text size="1" weight="medium">
-              品牌
-            </Text>
-            <TextField.Root size="2" value={brand} onChange={(e) => setBrand(e.target.value)} />
+          <Flex gap="2">
+            <Flex direction="column" gap="1" style={{ flex: 1 }}>
+              <Text size="1" weight="medium">
+                品牌
+              </Text>
+              <TextField.Root size="2" value={brand} onChange={(e) => setBrand(e.target.value)} />
+            </Flex>
+            <Flex direction="column" gap="1" style={{ width: 130 }}>
+              <Text size="1" weight="medium">
+                封装
+              </Text>
+              <TextField.Root
+                size="2"
+                placeholder="例如 0603"
+                value={footprint}
+                onChange={(e) => setFootprint(e.target.value)}
+              />
+            </Flex>
           </Flex>
+          {isPassive ? (
+            <Grid columns="3" gap="2">
+              <Flex direction="column" gap="1">
+                <Text size="1" weight="medium">
+                  精度 (±%)
+                </Text>
+                <TextField.Root
+                  size="2"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  placeholder="1"
+                  value={tolerancePct}
+                  onChange={(e) => setTolerancePct(e.target.value)}
+                />
+              </Flex>
+              <Flex direction="column" gap="1">
+                <Text size="1" weight="medium">
+                  耐压 (V)
+                </Text>
+                <TextField.Root
+                  size="2"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  placeholder="16"
+                  value={voltageRatingV}
+                  onChange={(e) => setVoltageRatingV(e.target.value)}
+                />
+              </Flex>
+              <Flex direction="column" gap="1">
+                <Text size="1" weight="medium">
+                  介质材质
+                </Text>
+                <TextField.Root
+                  size="2"
+                  placeholder="X7R / C0G"
+                  value={dielectric}
+                  onChange={(e) => setDielectric(e.target.value)}
+                />
+              </Flex>
+            </Grid>
+          ) : null}
           <Flex gap="2">
             <Flex direction="column" gap="1" style={{ flex: 1 }}>
               <Text size="1" weight="medium">

@@ -88,6 +88,10 @@ export const componentListQuerySchema = z.object({
 export const updateComponentSchema = z.object({
   name: text.optional(),
   brand: z.string().trim().nullable().optional(),
+  footprint: z.string().trim().nullable().optional(),
+  tolerancePct: z.number().finite().positive().max(100).nullable().optional(),
+  voltageRatingV: z.number().finite().positive().max(100000).nullable().optional(),
+  dielectric: z.string().trim().nullable().optional(),
   storageLocation: z.string().trim().nullable().optional(),
   minStockAlert: nonNegInt.optional(),
   notes: z.string().nullable().optional(),
