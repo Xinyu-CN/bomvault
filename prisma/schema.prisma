@@ -1,0 +1,244 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderChannel {
+  LCSC
+  TAOBAO
+  OTHER
+}
+
+enum ComponentCategory {
+  RES
+  CAP
+  IND
+  DIODE
+  IC
+  CONN
+  MECH
+  OTHER
+}
+
+enum InventoryTxType {
+  PURCHASE_IN
+  BUILD_CONSUME
+  BUILD_SCRAP
+  SALVAGE_RETURN
+  MANUAL_ADJUST
+}
+
+enum BomMatchStatus {
+  EXACT
+  SIMILAR
+  SHORTAGE
+  UNMATCHED
+}
+
+enum BuildStatus {
+  IN_PROGRESS
+  COMPLETED_SUCCESS
+  COMPLETED_SCRAPPED
+}
+
+model PurchaseOrder {
+  id             String              @id @default(cuid())
+  channel        OrderChannel
+  orderNumber    String              @unique
+  orderDate      DateTime
+  shippingFee    Float               @default(0)
+  discountAmount Float               @default(0)
+  subtotal       Float               @default(0)
+  totalPaid      Float
+  notes          String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  items          PurchaseOrderItem[]
+}
+
+model PurchaseOrderItem {
+  id                 String        @id @default(cuid())
+  purchaseOrderId    String
+  componentId        String
+  quantity           Int
+  rawUnitPrice       Float
+  rawLineTotal       Float
+  allocatedLineTotal Float
+  allocatedUnitCost  Float
+  rawDescription     String?
+  purchaseOrder      PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  component          Component     @relation(fields: [componentId], references: [id], onDelete: Restrict)
+
+  @@index([purchaseOrderId])
+  @@index([componentId])
+}
+
+model Component {
+  id               String                 @id @default(cuid())
+  sku              String                 @unique
+  lcscPart         String?                @unique
+  name             String
+  brand            String?
+  category         ComponentCategory      @default(OTHER)
+  footprint        String?
+  specText         String?
+  primaryValue     Float?
+  unit             String?
+  tolerancePct     Float?
+  voltageRatingV   Float?
+  dielectric       String?
+  stockQty         Int                    @default(0)
+  avgUnitCost      Float                  @default(0)
+  storageLocation  String?
+  minStockAlert    Int                    @default(0)
+  notes            String?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  orderItems       PurchaseOrderItem[]
+  transactions     InventoryTransaction[]
+  bomLines         BomLineItem[]
+  consumptionItems BuildConsumptionItem[]
+
+  @@index([category, footprint])
+}
+
+model InventoryTransaction {
+  id               String          @id @default(cuid())
+  componentId      String
+  type             InventoryTxType
+  quantityDelta    Int
+  unitCostSnapshot Float           @default(0)
+  referenceType    String?
+  referenceId      String?
+  notes            String?
+  createdAt        DateTime        @default(now())
+  component        Component       @relation(fields: [componentId], references: [id], onDelete: Cascade)
+
+  @@index([componentId])
+  @@index([referenceType, referenceId])
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  name        String        @unique
+  description String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  pcbBatches  PcbBatch[]
+  bomUploads  BomUpload[]
+  buildRecords BuildRecord[]
+}
+
+model PcbBatch {
+  id                     String        @id @default(cuid())
+  projectId              String
+  revision               String
+  sourceChannel          String        @default("JLC")
+  orderNumber            String?
+  orderDate              DateTime      @default(now())
+  lengthMm               Float
+  widthMm                Float
+  layers                 Int           @default(2)
+  thicknessMm            Float         @default(1.6)
+  solderMaskColor        String        @default("Green")
+  surfaceFinish          String        @default("HASL")
+  totalQty               Int
+  totalCost              Float
+  unitCost               Float
+  storageLocation        String?
+  unassembledQty         Int
+  assembledSuccessQty    Int           @default(0)
+  assembledScrappedQty   Int           @default(0)
+  unassembledScrappedQty Int           @default(0)
+  notes                  String?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+  project                Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  buildRecords           BuildRecord[]
+
+  @@index([projectId])
+}
+
+model BomUpload {
+  id           String        @id @default(cuid())
+  projectId    String
+  name         String
+  revision     String?
+  sourceFormat String        @default("GENERIC")
+  fileName     String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  items        BomLineItem[]
+  buildRecords BuildRecord[]
+
+  @@index([projectId])
+}
+
+model BomLineItem {
+  id                  String            @id @default(cuid())
+  bomUploadId         String
+  lineNumber          Int
+  designators         String
+  qtyPerBoard         Int
+  rawValue            String
+  rawFootprint        String?
+  rawLcscPart         String?
+  rawDescription      String?
+  category            ComponentCategory @default(OTHER)
+  matchStatus         BomMatchStatus    @default(UNMATCHED)
+  selectedComponentId String?
+  isSubstitute        Boolean           @default(false)
+  matchNote           String?
+  bomUpload           BomUpload         @relation(fields: [bomUploadId], references: [id], onDelete: Cascade)
+  selectedComponent   Component?        @relation(fields: [selectedComponentId], references: [id], onDelete: SetNull)
+
+  @@index([bomUploadId])
+}
+
+model BuildRecord {
+  id                     String                 @id @default(cuid())
+  projectId              String
+  pcbBatchId             String
+  bomUploadId            String
+  boardQty               Int
+  status                 BuildStatus            @default(IN_PROGRESS)
+  firmwareVersion        String?
+  testNotes              String?
+  scrapReason            String?
+  settledBomCostPerBoard Float?
+  settledPcbCostPerBoard Float?
+  settledTotalCost       Float?
+  settledAt              DateTime?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  project                Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  pcbBatch               PcbBatch               @relation(fields: [pcbBatchId], references: [id], onDelete: Restrict)
+  bomUpload              BomUpload              @relation(fields: [bomUploadId], references: [id], onDelete: Restrict)
+  consumptionItems       BuildConsumptionItem[]
+
+  @@index([projectId])
+  @@index([pcbBatchId])
+}
+
+model BuildConsumptionItem {
+  id               String      @id @default(cuid())
+  buildRecordId    String
+  componentId      String
+  designators      String?
+  plannedQty       Int
+  actualQty        Int
+  isPicked         Boolean     @default(false)
+  isSoldered       Boolean     @default(false)
+  salvagedQty      Int         @default(0)
+  unitCostSnapshot Float       @default(0)
+  buildRecord      BuildRecord @relation(fields: [buildRecordId], references: [id], onDelete: Cascade)
+  component        Component   @relation(fields: [componentId], references: [id], onDelete: Restrict)
+
+  @@index([buildRecordId])
+  @@index([componentId])
+}
