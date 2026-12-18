@@ -99,8 +99,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                     style={{
                       justifyContent: 'flex-start',
                       width: '100%',
+                      boxSizing: 'border-box',
                       margin: 0,
                       paddingInline: 10,
+                      paddingBlock: 0,
                       height: 32,
                       fontWeight: active ? 600 : 400,
                     }}
@@ -126,8 +128,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               style={{
                 justifyContent: 'flex-start',
                 width: '100%',
+                boxSizing: 'border-box',
                 margin: 0,
                 paddingInline: 10,
+                paddingBlock: 0,
                 height: 32,
               }}
             >
