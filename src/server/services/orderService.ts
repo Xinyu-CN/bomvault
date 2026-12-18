@@ -234,3 +234,51 @@ export async function importLcscOrder(input: ImportJlcOrderRequest): Promise<Imp
   const order = await createOrder(request);
   return { order, warnings: parsed.warnings };
 }
+
+export function previewLcscOrder(input: ImportJlcOrderRequest) {
+  let parsed;
+  try {
+    parsed = parseLcscOrderFile(decodeContent(input.content, input.encoding), input.fileName);
+  } catch (error) {
+    throw badRequest(error instanceof Error ? error.message : 'Order file could not be parsed');
+  }
+  const shippingFee = input.shippingFee ?? parsed.shippingFee ?? 0;
+  const discountAmount = input.discountAmount ?? parsed.discountAmount ?? 0;
+  const totalPaid = input.totalPaid ?? parsed.totalPaid ?? undefined;
+  let allocation;
+  try {
+    allocation = allocateOrderCosts({
+      items: parsed.items.map((i) => ({
+        quantity: i.quantity,
+        rawUnitPrice: i.rawUnitPrice,
+        rawLineTotal: i.rawLineTotal,
+      })),
+      shippingFee,
+      discountAmount,
+      totalPaid,
+    });
+  } catch (error) {
+    throw badRequest(error instanceof Error ? error.message : 'Invalid order amounts');
+  }
+  return {
+    orderNumber: input.orderNumber ?? parsed.orderNumber,
+    orderDate: input.orderDate ?? parsed.orderDate,
+    shippingFee,
+    discountAmount,
+    subtotal: allocation.subtotal,
+    totalPaid: allocation.totalPaid,
+    warnings: parsed.warnings,
+    items: parsed.items.map((item, idx) => ({
+      lcscPart: item.lcscPart,
+      name: item.name,
+      brand: item.brand,
+      category: item.category,
+      footprint: item.footprint,
+      quantity: item.quantity,
+      rawUnitPrice: item.rawUnitPrice,
+      rawLineTotal: allocation.items[idx].rawLineTotal,
+      allocatedLineTotal: allocation.items[idx].allocatedLineTotal,
+      allocatedUnitCost: allocation.items[idx].allocatedUnitCost,
+    })),
+  };
+}

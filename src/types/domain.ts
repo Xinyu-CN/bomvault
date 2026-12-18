@@ -426,6 +426,7 @@ export interface BuildConsumptionItemDto {
   componentId: string;
   sku: string;
   name: string;
+  footprint?: string | null;
   storageLocation: string | null;
   designators: string | null;
   plannedQty: number;

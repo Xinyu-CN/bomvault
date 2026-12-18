@@ -1,0 +1,11 @@
+import { handle, ok } from '@/server/http';
+import { getBomById } from '@/server/services/bomService';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  return handle(async () => {
+    const { id } = await params;
+    return ok(await getBomById(id));
+  });
+}

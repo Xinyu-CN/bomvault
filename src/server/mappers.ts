@@ -193,6 +193,7 @@ export function toBuildItemDto(
     componentId: i.componentId,
     sku: i.component.sku,
     name: i.component.name,
+    footprint: i.component.footprint,
     storageLocation: i.component.storageLocation,
     designators: i.designators,
     plannedQty: i.plannedQty,

@@ -127,3 +127,15 @@ export async function getLowStockComponents(): Promise<LowStockItem[]> {
     })
     .sort((a, b) => b.deficit - a.deficit || a.component.sku.localeCompare(b.component.sku));
 }
+
+export async function getComponentTransactions(id: string) {
+  const db = getDb();
+  const exists = await db.component.findUnique({ where: { id }, select: { id: true } });
+  if (!exists) throw notFound('Component not found');
+  const rows = await db.inventoryTransaction.findMany({
+    where: { componentId: id },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  });
+  return rows.map(toTransactionDto);
+}

@@ -57,6 +57,19 @@ export async function getBomById(id: string): Promise<BomUploadDto> {
   return toBomDto(row, true);
 }
 
+export function previewBomFile(input: {
+  content: string;
+  encoding?: 'text' | 'base64';
+  fileName?: string;
+  formatHint?: BomSourceFormat;
+}) {
+  try {
+    return parseBomFile(decodeContent(input.content, input.encoding), input.fileName, input.formatHint);
+  } catch (error) {
+    throw badRequest(error instanceof Error ? error.message : 'BOM file could not be parsed');
+  }
+}
+
 export async function uploadBom(input: UploadBomRequest): Promise<UploadBomResult> {
   const db = getDb();
   const project = await db.project.findUnique({ where: { id: input.projectId } });
