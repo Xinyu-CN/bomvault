@@ -1,0 +1,30 @@
+services:
+  bomvault:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: bomvault:latest
+    container_name: bomvault
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: "file:/data/bomvault.db"
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      - bomvault_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  bomvault_data:

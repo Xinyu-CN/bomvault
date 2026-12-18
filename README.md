@@ -28,6 +28,18 @@ npm run dev
 
 Open `http://localhost:3000`.
 
+## Docker Deployment
+
+```bash
+docker compose up -d --build
+```
+
+- Web UI and API are exposed on `http://localhost:3000` (override with `PORT=8080 docker compose up -d`).
+- SQLite data persists in the named Docker volume `bomvault_data` mounted at `/data/bomvault.db`.
+- On container startup, `docker-entrypoint.sh` automatically synchronizes the Prisma schema (`prisma db push --skip-generate`) before starting the Next.js standalone server.
+- Health check endpoint: `GET /api/health`.
+- Data export and restore are available directly in the UI under the bottom-left backup dialog (`GET/POST /api/backup`).
+
 ## Scripts
 
 - `npm run dev` — Start local development server

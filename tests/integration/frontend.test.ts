@@ -11,6 +11,7 @@ import { POST as settle } from '@/app/api/builds/[id]/settle/route';
 import { GET as components } from '@/app/api/components/route';
 import { PATCH as patchComponent } from '@/app/api/components/[id]/route';
 import { GET as transactions } from '@/app/api/components/[id]/transactions/route';
+import { GET as health } from '@/app/api/health/route';
 import { POST as createOrder } from '@/app/api/orders/route';
 import { POST as importOrder } from '@/app/api/orders/import-jlc/route';
 import { POST as pcb } from '@/app/api/pcbs/route';
@@ -284,6 +285,12 @@ describe('frontend requests and route handlers', () => {
     const lineMatch = (await matchRes.json()).data.lines[0];
     expect(lineMatch.recommendedComponentId).toBe(highV.id);
     expect(lineMatch.candidates.map((c: { componentId: string }) => c.componentId)).not.toContain(lowV.id);
+  });
+
+  it('reports healthy database connectivity on /api/health', async () => {
+    const res = await health();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, data: { status: 'ok' } });
   });
 });
 
